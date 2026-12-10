@@ -50,6 +50,7 @@ button,a,[data-i]{touch-action:manipulation;-webkit-tap-highlight-color:#1d7a6c2
 .t1{background:#fdf1c9}.t2{background:#dcecf7}.t3{background:#f8dcd8}
 #upd{position:fixed;left:10px;right:10px;top:10px;z-index:97;background:#17302b;color:#fff;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;box-shadow:0 2px 12px #0005}#upd button{padding:6px 14px;width:auto}
 #off{background:#fdf1c9;color:#7a5d00;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}#off button{padding:4px 12px;width:auto;font-size:13px;margin:0}
+nav button{font-size:13px}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#17302b;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:99;max-width:90%}
 #login{max-width:340px;margin:20vh auto;text-align:center;padding:0 16px}#login img{width:200px}
 .hide{display:none!important}
@@ -93,6 +94,10 @@ button,a,[data-i]{touch-action:manipulation;-webkit-tap-highlight-color:#1d7a6c2
   <input id="kt" type="date"><button class="pri" id="ksave">Catat pengeluaran</button></div>
   <div class="tot"><span>Bulan ini</span><span id="ktot"></span></div><div id="kper" class="card hide"></div><div id="klist"></div></section>
 <section id="v-kas" class="hide"><h2>Tutup kas harian</h2><input id="ktg" type="date"><div id="kasbox"></div></section>
+<section id="v-scan" class="hide"><h2>Scan pengambilan</h2>
+ <input id="sc" inputmode="none" autocomplete="off" placeholder="Arahkan scanner ke barcode di label">
+ <div class="row" style="margin-bottom:8px"><button id="scm">Ketik manual</button></div>
+ <div id="scr"></div><div class="card" id="scs" style="margin-top:12px"></div></section>
 </main>
 <div id="bb" class="hide"><div class="mu" id="bi"></div>
  <div class="row"><button data-k="s:Diambil">Diambil</button><button data-k="b:Cash">Lunas Cash</button><button data-k="b:QRIS">Lunas QRIS</button></div>
@@ -104,7 +109,7 @@ button,a,[data-i]{touch-action:manipulation;-webkit-tap-highlight-color:#1d7a6c2
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='1.4-kode';
+const VERSI='1.6-kas2';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -124,7 +129,7 @@ let PIN=localStorage.getItem('pin')||'',USER=null,LAY=[],ITEMS=[],EDIT=null,TAB=
 const LOGO=new Image(),LOGOP=new Image();LOGO.src='logo.png';LOGOP.src='logo_print.png';
 
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)}
-const RD=['login','layanan','pengaturan','pesanan','detail','dashboard','pengeluaran','kasHari','cariKode'];
+const RD=['login','layanan','pengaturan','pesanan','detail','dashboard','pengeluaran','kasHari','cariKode','scan'];
 const isNet=e=>!!(e&&e.net);
 async function api(action,data,opt){opt=opt||{};
  const w=RD.indexOf(action)<0&&!opt.quiet;PEND++;$('ld').style.display='block';if(w){WP++;$('wait').style.display='flex'}
@@ -155,16 +160,16 @@ async function login(){
   PIN='';toast(e.message)}}
 function masuk(){
  $('login').classList.add('hide');$('app').classList.remove('hide');$('who').textContent=USER.nama;
- const tabs=USER.role==='owner'?[['dash','Ringkasan'],['nota','Nota'],['order','Order'],['keluar','Pengeluaran'],['kas','Kas']]:[['order','Order'],['nota','Nota']];
+ const tabs=USER.role==='owner'?[['dash','Ringkasan'],['nota','Nota'],['order','Order'],['keluar','Keluar'],['kas','Kas'],['scan','Scan']]:[['order','Order'],['nota','Nota'],['scan','Scan']];
  $('nav').innerHTML=tabs.map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
  $('nav').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
  if(USER.role==='owner'){$('bm').classList.remove('hide');$('bk').classList.remove('hide');$('rg').classList.remove('hide')}
  fillLay();show(tabs[0][0]);updOff();sinkron()}
 $('go').onclick=()=>{PIN=$('pin').value.trim();login()};
 $('out').onclick=()=>{localStorage.removeItem('pin');location.reload()};
-function show(t){TAB=t;if(t!=='nota'&&BULK)setBulk(false);['dash','nota','order','keluar','kas'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==t));
+function show(t){TAB=t;if(t!=='nota'&&BULK)setBulk(false);['dash','nota','order','keluar','kas','scan'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==t));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
- if(t==='dash')loadDash();if(t==='nota')loadList();if(t==='keluar')loadKeluar();if(t==='kas')loadKas()}
+ if(t==='dash')loadDash();if(t==='nota')loadList();if(t==='keluar')loadKeluar();if(t==='kas')loadKas();if(t==='scan'){scSum();scFocus()}}
 setInterval(()=>{if(!USER||document.hidden||$('modal').style.display==='flex')return;
  if(TAB==='dash')loadDash();if(TAB==='nota'&&!BULK&&document.activeElement.id!=='q')loadList()},30000);
 
@@ -217,6 +222,47 @@ $('save').onclick=async()=>{
    else{try{j=await api('simpan',Object.assign({},d,{idKlien}),{timeout:12000})}catch(e){if(isNet(e))j=simpanOffline(d,idKlien);else throw e}}}
   j.keterangan=d.keterangan;resetForm();showNota(j,true)}
  catch(e){toast(isNet(e)?'Ralat butuh internet. Coba lagi saat tersambung.':e.message)}finally{$('save').disabled=false}};
+
+// ===== Scan barcode saat menyerahkan cucian: otomatis tercatat diambil dan lunas =====
+let SCO=null,SCL=[],SCM=false,SCT,SCU=null,SCX=null,SCS={n:0,bayar:0,list:[]};
+const scFocus=()=>setTimeout(()=>$('sc').focus(),60);
+function scSum(){$('scs').innerHTML=`<b>Sesi ini</b><div class="li"><span>Cucian diserahkan</span><b>${SCS.n}</b></div><div class="li"><span>Diterima saat serah terima</span><b>${rp(SCS.bayar)}</b></div><div class="mu">Cash atau QRIS dirinci saat tutup kas.</div>${SCS.list.slice(0,6).map(x=>`<div class="mu">${esc(x)}</div>`).join('')}`}
+$('scm').onclick=()=>{SCM=!SCM;$('sc').inputMode=SCM?'text':'none';$('scm').classList.toggle('on',SCM);$('scm').textContent=SCM?'Mode scanner':'Ketik manual';$('sc').blur();scFocus()};
+$('sc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();scCari($('sc').value)}};
+$('sc').oninput=()=>{clearTimeout(SCT);const v=$('sc').value.trim().toUpperCase();if(/^LD\d{6}-X?\d+$/.test(v)&&v.length>=12)SCT=setTimeout(()=>scCari(v),300)};
+function scGalat(m,k){SCO=null;$('scr').innerHTML=`<div class="card" style="border:2px solid var(--rd)"><b class="r2" style="font-size:17px">${esc(m)}</b><div class="mu">Kode: ${esc(k)}</div></div>`;navigator.vibrate&&navigator.vibrate([100,60,100])}
+async function scCari(k){k=String(k).trim().toUpperCase();if(!k)return;$('sc').value='';
+ if(/^LD\d{6}-X?\d+$/.test(k)){await scAksi(k);return}       // hasil scan barcode: langsung diproses
+ try{const r=(await api('scan',{kode:k})).data.cocok;if(r.length===1)scTampil(r[0]);else scPilih(r)}   // kode ketikan manual: konfirmasi dulu
+ catch(e){scGalat(e.message,k)}
+ scFocus()}
+function scPilih(r){SCL=r;SCO=null;$('scr').innerHTML='<div class="mu r2" style="margin-bottom:6px">Ada beberapa nota dengan kode ini. Pilih yang benar:</div>'+r.map((o,i)=>`<div class="card" data-s="${i}" style="cursor:pointer"><div class="row"><b>${esc(o.nama)}</b><b class="r">${rp(o.total)}</b></div><div class="mu">${o.noNota} - masuk ${o.tanggal}</div></div>`).join('')}
+function scTampil(o){SCO=o;const lunas=o.bayar==='Lunas',amb=o.status==='Diambil';
+ $('scr').innerHTML=`<div class="card" style="border:2px solid ${amb?'var(--rd)':lunas?'var(--g)':'#e0a800'}">
+  <div class="row" style="align-items:center"><b style="font-size:20px">${esc(o.nama)}</b><b class="r" style="font-size:20px">${rp(o.total)}</b></div>
+  <div class="mu"><b>${shortNo(o)}</b> - ${o.noNota} - masuk ${o.tanggal}</div>
+  <div style="margin-top:4px">${o.items.map(i=>esc(i.layanan)+' '+num(i.qty)+' '+i.satuan).join(', ')}</div>
+  <div style="margin:8px 0"><span class="bd ${lunas?'':'w'}">${lunas?'Lunas '+esc(o.metode||''):'BELUM LUNAS'}</span>${amb?`<span class="bd x">Sudah diambil ${esc(o.diambil)}</span>`:''}</div>
+  ${amb?'<p class="r2"><b>Cucian ini sudah pernah diambil. Pastikan tidak ada pengambilan ganda.</b></p>':`${lunas?'':'<div style="font-size:24px;font-weight:700;color:#b7791f;margin-bottom:6px">TERIMA '+rp(o.total)+'</div>'}<button class="pri" data-a="1">Serahkan${lunas?'':' dan catat lunas'}</button>`}</div>`}
+async function scAksi(noNota){
+ try{const j=(await api('ambilScan',{noNota})).data;
+  SCS.n++;if(j.barusLunas)SCS.bayar+=j.total;SCX={noNota:j.noNota,total:j.total,baru:j.barusLunas};
+  SCS.list.unshift(shortNo(j)+' '+j.nama+' - '+(j.barusLunas?'terima '+rp(j.total):'sudah lunas sebelumnya'));
+  clearTimeout(SCU);
+  $('scr').innerHTML=`<div class="card" style="border:2px solid var(--g);background:#eaf4f1"><b style="font-size:18px">&#10003; ${esc(j.nama)} - ${esc(j.ringkas)}</b>
+   ${j.barusLunas?`<div style="font-size:28px;font-weight:700;margin:6px 0;color:var(--g)">TERIMA ${rp(j.total)}</div><div class="mu">Tercatat lunas. Cash atau QRIS dirinci saat tutup kas.</div>`:'<div class="mu" style="margin-top:4px">Sudah lunas sebelumnya. Tinggal diserahkan.</div>'}
+   <button id="scu" data-u="${j.noNota}" style="margin-top:8px;border-color:var(--rd);color:var(--rd)">Salah scan? Batalkan</button></div>`;
+  SCU=setTimeout(()=>{const b=$('scu');if(b)b.remove()},120000);
+  SCO=null;navigator.vibrate&&navigator.vibrate(90);scSum()}
+ catch(e){scGalat(e.message,noNota)}
+ scFocus()}
+$('scr').onclick=async e=>{
+ const c=e.target.closest('[data-s]');if(c)return scTampil(SCL[+c.dataset.s]);
+ if(e.target.dataset.a&&SCO)return scAksi(SCO.noNota);
+ const u=e.target.dataset.u;
+ if(u){if(!confirm('Batalkan penyerahan nota ini? Owner akan diberi tahu.'))return;
+  try{await api('batalScan',{noNota:u});if(SCX&&SCX.noNota===u){SCS.n--;if(SCX.baru)SCS.bayar-=SCX.total;SCS.list.shift()}
+   $('scr').innerHTML='<div class="card" style="border:2px solid #e0a800"><b>Penyerahan dibatalkan.</b><div class="mu">Nota kembali berstatus di laundry.</div></div>';scSum()}catch(err){toast(err.message)}scFocus()}};
 
 // ===== Ketik kode dari laporan karyawan (owner) =====
 function parseKode(t){const out=[],seen={};
@@ -377,36 +423,43 @@ async function loadDash(){try{const d=(await api('dashboard')).data,HR=['Min','S
  <div class="pg"><div style="width:${pct}%"></div></div><span class="mu">Pengeluaran ${pct}% dari uang masuk &middot; omset ${rp(d.omsetBulanIni)} (${d.orderBulanIni} nota)</span></div>`
  }catch(e){toast(e.message)}}
 $('dash').onclick=e=>{const b=e.target.closest('[data-go]');if(!b)return;$('fs').value=b.dataset.go;show('nota')};
-let KS=null;
+let KS=null,KQ={};
 async function loadKas(){if(!$('ktg').value)$('ktg').value=ymd(new Date());
- try{KS=(await api('kasHari',{tanggal:$('ktg').value})).data;drawKas()}catch(e){toast(e.message)}}
+ KQ={};try{KS=(await api('kasHari',{tanggal:$('ktg').value})).data;drawKas()}catch(e){toast(e.message)}}
 $('ktg').onchange=loadKas;
 const gk=id=>+($(id).value.replace(/\D/g,''))||0,fn=n=>Number(n).toLocaleString('id-ID');
 function drawKas(){const d=KS,a=d.ada,AK={'HAPUS':'Nota dihapus','RALAT':'Nota diralat','BAYAR':'Pembayaran dibatalkan','HAPUS PENGELUARAN':'Pengeluaran dihapus','UBAH PENGELUARAN':'Pengeluaran diubah','PULIHKAN':'Nota dipulihkan'};
  const inp=(id,ph)=>`<input id="${id}" inputmode="numeric" placeholder="${ph}" style="width:140px;margin:0;text-align:right">`;
  const flags=(d.tanda.length||d.lompat.length)?d.tanda.map(t=>`<div class="li"><div><b>${AK[t.aksi]||t.aksi}</b> ${esc(t.ref)}<div class="mu">${t.jam} oleh ${esc(t.oleh)}${t.alasan?' - '+esc(t.alasan):''}</div><div class="mu">${esc(t.sebelum)}${t.sesudah?' &rarr; '+esc(t.sesudah):''}</div></div></div>`).join('')+(d.lompat.length?`<div class="li"><div><b>Nomor nota hilang / lompat</b><div class="mu">${d.lompat.join(', ')}</div></div></div>`:''):'<p class="mu">Tidak ada nota dihapus atau diralat, tidak ada pembayaran dibatalkan, dan nomor nota berurutan.</p>';
- $('kasbox').innerHTML=`<div class="card"><b>Seharusnya ada di laci</b>
+ $('kasbox').innerHTML=`${d.belumDirinci.length?`<div class="card"><b>Diterima saat serah terima</b><div class="mu" style="margin:4px 0 8px">Tandai yang masuk lewat <b>QRIS</b> (cocokkan dengan mutasi QRIS). Sisanya dihitung <b>Cash</b>.</div>${d.belumDirinci.map(x=>`<div class="li"><div><b>${esc(shortNo(x))}</b> ${esc(x.nama)}<div class="mu">${rp(x.total)}</div></div><div class="row" style="flex:0 0 auto;gap:6px"><button data-qk="${x.noNota}:Cash" class="on" style="padding:6px 12px">Cash</button><button data-qk="${x.noNota}:QRIS" style="padding:6px 12px">QRIS</button></div></div>`).join('')}</div>`:''}
+ <div class="card"><b>Seharusnya ada di laci</b>
   <div class="li"><span>Kas awal${a?'':' (dari penutupan sebelumnya)'}</span>${inp('ka','Rp')}</div>
-  <div class="li"><span>+ Cash masuk <span class="mu">(${d.cashNota} nota)</span></span><b>${rp(d.cashMasuk)}</b></div>
+  <div class="li"><span>+ Cash masuk <span class="mu" id="kcn"></span></span><b id="kcm">${rp(d.cashMasuk)}</b></div>
+  <div class="li"><span>+ Pemasukan lain (tunai)</span>${inp('kpl','Rp')}</div>
   <div class="li"><span>- Pengeluaran hari ini</span><b>${rp(d.pengeluaran)}</b></div>
   <div class="li"><span>- Di antaranya non-tunai</span>${inp('kn','Rp')}</div>
   <div class="li"><span>- Diambil / disetor owner</span>${inp('kd2','Rp')}</div>
   <div class="li"><b>Kas seharusnya</b><b id="ks">Rp0</b></div></div>
  <div class="card"><b>Hitung uang tunai di laci</b><input id="kf" inputmode="numeric" placeholder="Uang tunai di laci (Rp)" style="margin-top:8px"><div class="tot"><span>Selisih kas</span><span id="ksl">-</span></div></div>
- <div class="card"><b>QRIS</b><div class="li"><span>Menurut sistem <span class="mu">(${d.qrisNota} nota)</span></span><b>${rp(d.qrisSistem)}</b></div>
+ <div class="card"><b>QRIS</b><div class="li"><span>Menurut sistem <span class="mu" id="kqn"></span></span><b id="kqm">${rp(d.qrisSistem)}</b></div>
   <input id="kq" inputmode="numeric" placeholder="Total QRIS menurut mutasi / aplikasi (Rp)"><div class="tot"><span>Selisih QRIS</span><span id="kqs">-</span></div></div>
  <input id="kc" placeholder="Catatan (opsional)"><button class="pri" id="kts">${a?'Perbarui penutupan kas':'Simpan penutupan kas'}</button>
  <div class="card" style="margin-top:12px"><b>Perlu dicek</b>${flags}</div>
  <div class="card"><b>Riwayat penutupan</b>${d.riwayat.length?d.riwayat.map(r=>`<div class="li"><span>${r.tgl.split('-').reverse().join('/')}</span><b class="${r.selisihKas===0?'g':'r2'}">${r.selisihKas===0?'Pas':'Selisih '+rp(r.selisihKas)}</b></div>`).join(''):'<p class="mu">Belum ada penutupan.</p>'}</div>`;
- ['ka','kn','kd2','kf','kq'].forEach(i=>numIn($(i)));
- $('ka').value=fn(a?a.kasAwal:d.kasAwalSaran);if(a){$('kn').value=fn(Math.max(0,d.pengeluaran-a.pengeluaran));$('kd2').value=fn(a.diambil);$('kf').value=fn(a.fisik);$('kc').value=a.catatan||'';if(a.qrisMutasi!=='')$('kq').value=fn(a.qrisMutasi)}
+ ['ka','kn','kd2','kpl','kf','kq'].forEach(i=>numIn($(i)));
+ $('ka').value=fn(a?a.kasAwal:d.kasAwalSaran);if(a){$('kn').value=fn(Math.max(0,d.pengeluaran-a.pengeluaran));$('kd2').value=fn(a.diambil);$('kpl').value=fn(a.pemasukanLain||0);$('kf').value=fn(a.fisik);$('kc').value=a.catatan||'';if(a.qrisMutasi!=='')$('kq').value=fn(a.qrisMutasi)}
  updKas()}
-function updKas(){if(!KS)return;const seh=gk('ka')+KS.cashMasuk-Math.max(0,KS.pengeluaran-gk('kn'))-gk('kd2');$('ks').textContent=rp(seh);
+function updKas(){if(!KS)return;const dr=KS.belumDirinci||[],isQ=x=>KQ[x.noNota],qr=dr.filter(isQ).reduce((t,x)=>t+x.total,0),cs=dr.filter(x=>!isQ(x)).reduce((t,x)=>t+x.total,0);
+ const cash=KS.cashMasuk+cs,qris=KS.qrisSistem+qr;
+ $('kcm').textContent=rp(cash);$('kcn').textContent='('+(KS.cashNota+dr.filter(x=>!isQ(x)).length)+' nota)';$('kqm').textContent=rp(qris);$('kqn').textContent='('+(KS.qrisNota+dr.filter(isQ).length)+' nota)';
+ const seh=gk('ka')+cash+gk('kpl')-Math.max(0,KS.pengeluaran-gk('kn'))-gk('kd2');$('ks').textContent=rp(seh);
  const sel=(el,v,ada)=>{el.textContent=!ada?'-':v===0?'Pas':(v>0?'Lebih ':'Kurang ')+rp(Math.abs(v));el.style.color=!ada?'':v===0?'var(--g)':v>0?'#b7791f':'var(--rd)'};
- sel($('ksl'),gk('kf')-seh,$('kf').value!=='');sel($('kqs'),gk('kq')-KS.qrisSistem,$('kq').value!=='')}
+ sel($('ksl'),gk('kf')-seh,$('kf').value!=='');sel($('kqs'),gk('kq')-qris,$('kq').value!=='')}
 $('kasbox').oninput=updKas;
-$('kasbox').onclick=async e=>{if(e.target.id!=='kts')return;if($('kf').value==='')return toast('Isi uang tunai di laci dulu');
- try{const j=await api('kasTutup',{tanggal:$('ktg').value,kasAwal:gk('ka'),nonKas:gk('kn'),diambil:gk('kd2'),kasFisik:gk('kf'),qrisMutasi:$('kq').value===''?'':gk('kq'),catatan:$('kc').value.trim()});
+$('kasbox').onclick=async e=>{const q=e.target.dataset.qk;
+ if(q){const [no,mt]=q.split(':');if(mt==='QRIS')KQ[no]=true;else delete KQ[no];e.target.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.target));return updKas()}
+ if(e.target.id!=='kts')return;if($('kf').value==='')return toast('Isi uang tunai di laci dulu');
+ try{const j=await api('kasTutup',{tanggal:$('ktg').value,kasAwal:gk('ka'),nonKas:gk('kn'),diambil:gk('kd2'),pemasukanLain:gk('kpl'),qrisPilih:Object.keys(KQ),kasFisik:gk('kf'),qrisMutasi:$('kq').value===''?'':gk('kq'),catatan:$('kc').value.trim()});
   toast(j.data.selisihKas===0?'Kas pas. Tersimpan.':'Tersimpan. Ada selisih kas.');loadKas()}catch(err){toast(err.message)}};
 function numIn(el){el.oninput=()=>{const d=el.value.replace(/\D/g,'');el.value=d?Number(d).toLocaleString('id-ID'):''}}
 numIn($('kj'));
@@ -530,6 +583,9 @@ function escposNota(n){
  add([0x1b,0x64,3]);return o}
 
 // Label cucian: teks pendek (sekitar 12 baris) untuk ditempel pada cucian
+// Barcode Code 128 bawaan printer (ESC/POS): tinggi 64, lebar modul 2, angka di bawah barcode
+function barcodeCmd(t){t=String(t).replace(/[^\x20-\x7e]/g,'');const d=[0x7b,0x42];for(let i=0;i<t.length;i++)d.push(t.charCodeAt(i));
+ return [0x1d,0x68,64,0x1d,0x77,2,0x1d,0x48,2,0x1d,0x66,0,0x1d,0x6b,73,d.length].concat(d)}
 function bigBlock(t,h){const W=384,c=document.createElement('canvas');c.width=W;c.height=h+10;
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);x.fillStyle='#000';x.strokeStyle='#000';x.lineJoin='round';x.lineWidth=2.5;x.textAlign='center';x.textBaseline='middle';
  let z=h;do{x.font='700 '+z+'px Roboto,Arial,sans-serif';z-=2}while(x.measureText(t).width>W-24&&z>24);
@@ -552,7 +608,7 @@ function labelBytes(n){
  AL(1);ln(D);B(1);ln('ESTIMASI SELESAI');SZ(0x11);ln(e.hari+' '+e.tgl);ln('jam '+e.jam);SZ(0);ln(D);
  SZ(0x11);ln('Rp'+f(n.total));SZ(0);
  RV(1);SZ(0x11);ln(' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ');SZ(0);RV(0);B(0);
- ln('Masuk '+(n.tanggal||'').slice(0,16));ln(E);
+ ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);add(barcodeCmd(n.noNota));ln(E);
  add([0x1b,0x64,3]);return o}
 // [/label]
 async function cetakLabel(n){try{await kirimCetak(labelBytes(n))}catch(e){toast('Gagal mencetak: '+e.message)}}
@@ -566,10 +622,11 @@ $('pr').onclick=()=>{
  <div class="mu" style="margin:10px 0 6px">Kecepatan kirim (Bluetooth langsung)</div>
  <div class="row" id="pcr"><button data-c="20" class="${BC<=20?'on':''}">Aman</button><button data-c="180" class="${BC>20?'on':''}">Cepat</button></div>
  <p class="mu">Label cucian berupa teks pendek, cepat di kedua cara. Nota lengkap lewat Bluetooth langsung dicetak versi ringkas, lewat RawBT dicetak tampilan penuh. Bluetooth langsung hanya bisa jika printer mendukung Bluetooth LE. Putuskan printer dari aplikasi lain sebelum mencoba.</p>
- <p class="mu">Versi aplikasi: ${VERSI}</p><button class="pri" id="pt">Tes cetak</button><button id="pc" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
+ <p class="mu">Versi aplikasi: ${VERSI}</p><button class="pri" id="pt">Tes cetak</button><button id="pb" style="width:100%;margin-top:8px">Tes cetak barcode</button><button id="pc" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
  $('pmr').onclick=e=>{const m=e.target.dataset.m;if(!m)return;PM=m;localStorage.setItem('pm',m);document.querySelectorAll('#pmr button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))};
  $('pcr').onclick=e=>{const c=e.target.dataset.c;if(!c)return;BC=+c;localStorage.setItem('bc',c);document.querySelectorAll('#pcr button').forEach(b=>b.classList.toggle('on',b.dataset.c===c))};
  $('pc').onclick=closeModal;
+ $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(barcodeCmd('LD261126-001'),[10,10,10]));
  $('pt').onclick=()=>{const t=new TextEncoder().encode('Laundry Tetangga\nTES PRINTER BERHASIL\n--------------------\n\n\n');kirimCetak([0x1b,0x40,0x1b,0x61,0x01].concat(Array.from(t)))}};
 function waNum(w){let d=String(w||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d}
 async function kirimWA(n){
