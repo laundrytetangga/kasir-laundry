@@ -97,6 +97,7 @@ nav button{font-size:13px}
 <section id="v-scan" class="hide"><h2>Scan pengambilan</h2>
  <input id="sc" inputmode="none" autocomplete="off" placeholder="Arahkan scanner ke barcode di label">
  <div id="scst" style="margin:-4px 0 6px;font-size:13px"></div><div id="sclast" class="mu" style="margin-bottom:6px"></div>
+ <button id="scd" style="width:100%;margin-bottom:6px;font-size:13px">Uji scanner (lihat ketikan mentah)</button><div id="scdbg" class="card hide" style="font-family:monospace;font-size:13px;word-break:break-all"></div>
  <div class="row" style="margin-bottom:8px"><button id="scm">Ketik manual</button></div>
  <div id="scr"></div><div class="card" id="scs" style="margin-top:12px"></div></section>
 </main>
@@ -110,7 +111,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='1.7-label2';
+const VERSI='1.8-scanfix';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -230,14 +231,18 @@ function scReady(){const ok=document.activeElement===$('sc');$('scst').innerHTML
 const scFocus=()=>setTimeout(()=>{$('sc').focus();scReady()},60);
 $('sc').addEventListener('focus',scReady);$('sc').addEventListener('blur',()=>setTimeout(scReady,0));
 document.addEventListener('keydown',e=>{if(TAB==='scan'&&document.activeElement!==$('sc')&&$('modal').style.display!=='flex'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('sc').focus()});
+let SCD=false,SCDL=[];
+$('scd').onclick=()=>{SCD=!SCD;SCDL=[];$('scdbg').classList.toggle('hide',!SCD);$('scdbg').textContent='Scan sebuah barcode. Semua tombol yang diterima aplikasi akan tampil di sini.';scFocus()};
+document.addEventListener('keydown',e=>{if(!SCD||TAB!=='scan')return;const mod=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.metaKey?'Meta+':'');
+ SCDL.push(mod+(e.key.length===1?e.key:'['+e.key+']'));if(SCDL.length>60)SCDL.shift();$('scdbg').textContent='Diterima '+SCDL.length+' tombol: '+SCDL.join(' ')},true);
 async function scMuat(){try{SCH=(await api('riwayatScan',{})).data}catch(e){}scSum()}
 function scSum(){const h=SCH;$('scs').innerHTML=h?`<b>Hari ini</b><div class="li"><span>Cucian diserahkan</span><b>${h.n}</b></div><div class="li"><span>Diterima saat serah terima</span><b>${rp(h.bayarTotal)} <span class="mu">(${h.bayarN} nota)</span></b></div><div class="mu" style="margin:4px 0">Cash atau QRIS dirinci saat tutup kas.</div>${h.list.slice(0,15).map(x=>`<div class="li"><div>${esc(x.jam)} <b>${esc(shortNo(x))}</b> ${esc(x.nama)}</div><div class="r">${x.baru?'<b>'+rp(x.total)+'</b>':'<span class="mu">sudah lunas</span>'}</div></div>`).join('')}`:'<div class="mu">Memuat riwayat hari ini...</div>'}
 $('scm').onclick=()=>{SCM=!SCM;$('sc').inputMode=SCM?'text':'none';$('scm').classList.toggle('on',SCM);$('scm').textContent=SCM?'Mode scanner':'Ketik manual';$('sc').blur();scFocus()};
 $('sc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();scCari($('sc').value)}};
-$('sc').oninput=()=>{clearTimeout(SCT);const v=$('sc').value.trim().toUpperCase();if(/^LD\d{6}-X?\d+$/.test(v)&&v.length>=12)SCT=setTimeout(()=>scCari(v),300)};
+$('sc').oninput=()=>{clearTimeout(SCT);const v=$('sc').value.trim().toUpperCase();if(normKode(v)&&v.length>=9)SCT=setTimeout(()=>scCari(v),300)};
 function scGalat(m,k){SCO=null;$('scr').innerHTML=`<div class="card" style="border:2px solid var(--rd)"><b class="r2" style="font-size:17px">${esc(m)}</b><div class="mu">Kode: ${esc(k)}</div></div>`;navigator.vibrate&&navigator.vibrate([100,60,100])}
 async function scCari(k){k=String(k).trim().toUpperCase();if(!k)return;$('sc').value='';$('sclast').textContent='Terbaca: '+k+' ('+new Date().toLocaleTimeString('id-ID')+')';
- if(/^LD\d{6}-X?\d+$/.test(k)){await scAksi(k);return}       // hasil scan barcode: langsung diproses
+ const full=normKode(k);if(full){await scAksi(full);return}       // hasil scan barcode: langsung diproses
  try{const r=(await api('scan',{kode:k})).data.cocok;if(r.length===1)scTampil(r[0]);else scPilih(r)}   // kode ketikan manual: konfirmasi dulu
  catch(e){scGalat(e.message,k)}
  scFocus()}
@@ -595,6 +600,9 @@ function barcodeCanvas(text,mod,h,W){const w=code128B(text),n=[...w].reduce((a,c
 let BM=localStorage.getItem('bm')||'bawaan';
 function barcodeCmd(t){t=String(t).replace(/[^\x20-\x7e]/g,'');const d=[0x7b,0x42];for(let i=0;i<t.length;i++)d.push(t.charCodeAt(i));
  return [0x1d,0x68,64,0x1d,0x77,2,0x1d,0x48,2,0x1d,0x66,0,0x1d,0x6b,73,d.length].concat(d)}
+// Isi barcode: angka saja (tanpa LD dan tanda hubung) agar aman dibaca scanner mode keyboard
+function kodeBarcode(no){return String(no).replace(/^LD/,'').replace('-','')}
+function normKode(k){const m=/^(?:LD)?(\d{6})-?(X?\d{1,4})$/.exec(String(k).trim().toUpperCase());return m?'LD'+m[1]+'-'+m[2]:''}
 function bigBlock(t,h){const W=384,c=document.createElement('canvas');c.width=W;c.height=h+10;
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);x.fillStyle='#000';x.strokeStyle='#000';x.lineJoin='round';x.lineWidth=2.5;x.textAlign='center';x.textBaseline='middle';
  let z=h;do{x.font='700 '+z+'px Roboto,Arial,sans-serif';z-=2}while(x.measureText(t).width>W-24&&z>24);
@@ -617,7 +625,7 @@ function labelBytes(n){
  AL(1);ln(D);B(1);ln('ESTIMASI SELESAI');SZ(0x11);ln(e.hari+' '+e.tgl);ln('jam '+e.jam);SZ(0);ln(D);
  SZ(0x11);ln('Rp'+f(n.total));SZ(0);
  RV(1);SZ(0x11);ln(' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ');SZ(0);RV(0);B(0);
- ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);if(BM==='gambar'){add(rasterBlock(barcodeCanvas(n.noNota,2,64,384)));ln(n.noNota)}else add(barcodeCmd(n.noNota));ln(E);
+ ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);const kb=kodeBarcode(n.noNota);if(BM==='gambar'){add(rasterBlock(barcodeCanvas(kb,2,64,384)));ln(kb)}else add(barcodeCmd(kb));ln(E);
  add([0x1b,0x64,3]);return o}
 // [/label]
 // Pratinjau label di layar (tanpa printer)
@@ -642,7 +650,7 @@ function renderLabel(n){
   const bt=' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ';x.font='700 28px '+MONO;const bw=x.measureText(bt).width;
   x.fillRect(W/2-bw/2,y,bw,32);x.fillStyle='#fff';x.textAlign='center';x.fillText(bt,W/2,y+2);x.fillStyle='#000';y+=38;
   C('Masuk '+(n.tanggal||'').slice(0,16),14,20,0);
-  x.drawImage(barcodeCanvas(n.noNota,2,64,W),0,y,W,64);y+=68;C(n.noNota,14,20,0);
+  x.drawImage(barcodeCanvas(kodeBarcode(n.noNota),2,64,W),0,y,W,64);y+=68;C(kodeBarcode(n.noNota),14,20,0);
   line(true);return y+6};
  const tmp=document.createElement('canvas');tmp.width=W*s;tmp.height=3000*s;const H=Math.ceil(run(tmp));
  const cv=document.createElement('canvas');cv.width=W*s;cv.height=H*s;run(cv);return cv}
@@ -683,7 +691,7 @@ $('pr').onclick=async()=>{const ds=await bleDaftar(),sv=localStorage.getItem('bd
   catch(e){if(e.name!=='NotFoundError')toast(e.message)}};
  $('pl').onclick=async()=>{try{for(const d of await bleDaftar())if(d.forget)await d.forget()}catch(e){}localStorage.removeItem('bd');BLE=null;LASTDEV=null;$('psv').textContent='belum ada';toast('Printer dilupakan')};
  $('pc').onclick=closeModal;
- $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(BM==='gambar'?rasterBlock(barcodeCanvas('LD261126-001',2,64,384)):barcodeCmd('LD261126-001'),[10,10,10]));
+ $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(BM==='gambar'?rasterBlock(barcodeCanvas('261126001',2,64,384)):barcodeCmd('261126001'),[10,10,10]));
  $('pt').onclick=()=>{const t=new TextEncoder().encode('Laundry Tetangga\nTES PRINTER BERHASIL\n--------------------\n\n\n');kirimCetak([0x1b,0x40,0x1b,0x61,0x01].concat(Array.from(t)))}};
 function waNum(w){let d=String(w||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d}
 async function kirimWA(n){
