@@ -97,7 +97,6 @@ nav button{font-size:13px}
 <section id="v-scan" class="hide"><h2>Scan pengambilan</h2>
  <input id="sc" inputmode="none" autocomplete="off" placeholder="Arahkan scanner ke barcode di label">
  <div id="scst" style="margin:-4px 0 6px;font-size:13px"></div><div id="sclast" class="mu" style="margin-bottom:6px"></div>
- <button id="scd" style="width:100%;margin-bottom:6px;font-size:13px">Uji scanner (lihat ketikan mentah)</button><div id="scdbg" class="card hide" style="font-family:monospace;font-size:13px;word-break:break-all"></div>
  <div class="row" style="margin-bottom:8px"><button id="scm">Ketik manual</button></div>
  <div id="scr"></div><div class="card" id="scs" style="margin-top:12px"></div></section>
 </main>
@@ -111,7 +110,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='1.8-scanfix';
+const VERSI='1.9-scansemua';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -166,7 +165,7 @@ function masuk(){
  $('nav').innerHTML=tabs.map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
  $('nav').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
  if(USER.role==='owner'){$('bm').classList.remove('hide');$('bk').classList.remove('hide');$('rg').classList.remove('hide')}
- fillLay();show(tabs[0][0]);updOff();sinkron();bleWarm()}
+ fillLay();show(tabs[0][0]);updOff();sinkron();bleWarm();wakeOn()}
 $('go').onclick=()=>{PIN=$('pin').value.trim();login()};
 $('out').onclick=()=>{localStorage.removeItem('pin');location.reload()};
 function show(t){TAB=t;if(t!=='nota'&&BULK)setBulk(false);['dash','nota','order','keluar','kas','scan'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==t));
@@ -230,11 +229,6 @@ let SCO=null,SCL=[],SCM=false,SCT,SCU=null,SCH=null;
 function scReady(){const ok=document.activeElement===$('sc');$('scst').innerHTML=ok?'<span style="color:var(--g)">&#9679; Siap scan</span>':'<span class="r2">&#9675; Belum siap. Ketuk kolom di atas, lalu scan.</span>'}
 const scFocus=()=>setTimeout(()=>{$('sc').focus();scReady()},60);
 $('sc').addEventListener('focus',scReady);$('sc').addEventListener('blur',()=>setTimeout(scReady,0));
-document.addEventListener('keydown',e=>{if(TAB==='scan'&&document.activeElement!==$('sc')&&$('modal').style.display!=='flex'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('sc').focus()});
-let SCD=false,SCDL=[];
-$('scd').onclick=()=>{SCD=!SCD;SCDL=[];$('scdbg').classList.toggle('hide',!SCD);$('scdbg').textContent='Scan sebuah barcode. Semua tombol yang diterima aplikasi akan tampil di sini.';scFocus()};
-document.addEventListener('keydown',e=>{if(!SCD||TAB!=='scan')return;const mod=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.metaKey?'Meta+':'');
- SCDL.push(mod+(e.key.length===1?e.key:'['+e.key+']'));if(SCDL.length>60)SCDL.shift();$('scdbg').textContent='Diterima '+SCDL.length+' tombol: '+SCDL.join(' ')},true);
 async function scMuat(){try{SCH=(await api('riwayatScan',{})).data}catch(e){}scSum()}
 function scSum(){const h=SCH;$('scs').innerHTML=h?`<b>Hari ini</b><div class="li"><span>Cucian diserahkan</span><b>${h.n}</b></div><div class="li"><span>Diterima saat serah terima</span><b>${rp(h.bayarTotal)} <span class="mu">(${h.bayarN} nota)</span></b></div><div class="mu" style="margin:4px 0">Cash atau QRIS dirinci saat tutup kas.</div>${h.list.slice(0,15).map(x=>`<div class="li"><div>${esc(x.jam)} <b>${esc(shortNo(x))}</b> ${esc(x.nama)}</div><div class="r">${x.baru?'<b>'+rp(x.total)+'</b>':'<span class="mu">sudah lunas</span>'}</div></div>`).join('')}`:'<div class="mu">Memuat riwayat hari ini...</div>'}
 $('scm').onclick=()=>{SCM=!SCM;$('sc').inputMode=SCM?'text':'none';$('scm').classList.toggle('on',SCM);$('scm').textContent=SCM?'Mode scanner':'Ketik manual';$('sc').blur();scFocus()};
@@ -269,6 +263,21 @@ $('scr').onclick=async e=>{
  const u=e.target.dataset.u;
  if(u){if(!confirm('Batalkan penyerahan nota ini? Owner akan diberi tahu.'))return;
   try{await api('batalScan',{noNota:u});$('scr').innerHTML='<div class="card" style="border:2px solid #e0a800"><b>Penyerahan dibatalkan.</b><div class="mu">Nota kembali berstatus di laundry.</div></div>';scMuat()}catch(err){toast(err.message)}scFocus()}};
+
+// Scan dari tab mana pun: rangkaian tombol sangat cepat yang berakhir Enter dan cocok pola kode dianggap hasil scanner
+function scanFeed(st,key,t){if(t-st.t>200)st.buf='';st.t=t;
+ if(key==='Enter'){const k=normKode(st.buf);st.buf='';return k||null}
+ if(key.length===1)st.buf+=key;return null}
+const GST={buf:'',t:0};let GTM;
+function scanGlobal(full){if($('modal').style.display==='flex')return;if(TAB!=='scan')show('scan');scAksi(full)}
+document.addEventListener('keydown',e=>{
+ if(!USER||$('app').classList.contains('hide')||$('modal').style.display==='flex')return;
+ if(/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;   // sedang mengetik di kolom: tidak diganggu
+ const k=scanFeed(GST,e.key,Date.now());
+ if(k){e.preventDefault();e.stopPropagation();clearTimeout(GTM);return scanGlobal(k)}
+ clearTimeout(GTM);GTM=setTimeout(()=>{const f=normKode(GST.buf);GST.buf='';if(f&&f.length>=12)scanGlobal(f)},300)},true);
+let WL=null,WAKE=localStorage.getItem('wl')!=='0';
+async function wakeOn(){try{if(WAKE&&USER&&USER.role==='kasir'&&'wakeLock' in navigator&&!WL&&!document.hidden){WL=await navigator.wakeLock.request('screen');WL.addEventListener('release',()=>{WL=null})}}catch(e){}}
 
 // ===== Ketik kode dari laporan karyawan (owner) =====
 function parseKode(t){const out=[],seen={};
@@ -667,7 +676,7 @@ const bleDidukung=()=>!!(navigator.bluetooth&&navigator.bluetooth.getDevices);
 async function bleDaftar(){try{return bleDidukung()?await navigator.bluetooth.getDevices():[]}catch(e){return []}}
 async function bleWarm(){if(PM!=='ble'||(BLE&&BLE.dev.gatt.connected))return;   // sambungkan lebih dulu agar cetak langsung jalan
  try{const nm=localStorage.getItem('bd');if(!nm)return;const d=(await bleDaftar()).find(x=>x.name===nm);if(d)await bleOpen(d)}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)bleWarm()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){bleWarm();wakeOn()}});
 $('pr').onclick=async()=>{const ds=await bleDaftar(),sv=localStorage.getItem('bd')||'';
  modal(`<h2>Printer</h2><div class="mu" style="margin-bottom:6px">Cara mencetak</div>
  <div class="row" id="pmr"><button data-m="rawbt" class="${PM==='rawbt'?'on':''}">Lewat RawBT</button><button data-m="ble" class="${PM==='ble'?'on':''}">Bluetooth langsung</button></div>
@@ -679,6 +688,8 @@ $('pr').onclick=async()=>{const ds=await bleDaftar(),sv=localStorage.getItem('bd
  <div class="row" id="pcr"><button data-c="20" class="${BC<=20?'on':''}">Aman</button><button data-c="180" class="${BC>20?'on':''}">Cepat</button></div>
  <div class="mu" style="margin:8px 0 6px">Barcode di label</div>
  <div class="row" id="pbr"><button data-b="bawaan" class="${BM==='bawaan'?'on':''}">Bawaan printer</button><button data-b="gambar" class="${BM==='gambar'?'on':''}">Gambar</button></div>
+ <div class="mu" style="margin:8px 0 6px">Layar HP kasir</div>
+ <div class="row" id="pwr"><button data-w="1" class="${WAKE?'on':''}">Tetap menyala</button><button data-w="0" class="${WAKE?'':'on'}">Mati sendiri</button></div>
  <p class="mu">Versi aplikasi: ${VERSI}</p>
  <button class="pri" id="pt">Tes cetak</button><button id="pb" style="width:100%;margin-top:8px">Tes cetak barcode</button><button id="pc" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
  const tog=(sel,att,val)=>document.querySelectorAll(sel+' button').forEach(b=>b.classList.toggle('on',b.dataset[att]===val));
@@ -690,6 +701,7 @@ $('pr').onclick=async()=>{const ds=await bleDaftar(),sv=localStorage.getItem('bd
   try{const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BSV});localStorage.setItem('bd',dev.name||'');await bleOpen(dev);toast('Printer '+(dev.name||'')+' tersimpan dan terhubung');closeModal()}
   catch(e){if(e.name!=='NotFoundError')toast(e.message)}};
  $('pl').onclick=async()=>{try{for(const d of await bleDaftar())if(d.forget)await d.forget()}catch(e){}localStorage.removeItem('bd');BLE=null;LASTDEV=null;$('psv').textContent='belum ada';toast('Printer dilupakan')};
+ $('pwr').onclick=e=>{const w=e.target.dataset.w;if(w===undefined)return;WAKE=w==='1';localStorage.setItem('wl',w);tog('#pwr','w',w);if(WAKE)wakeOn();else if(WL){WL.release();WL=null}};
  $('pc').onclick=closeModal;
  $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(BM==='gambar'?rasterBlock(barcodeCanvas('261126001',2,64,384)):barcodeCmd('261126001'),[10,10,10]));
  $('pt').onclick=()=>{const t=new TextEncoder().encode('Laundry Tetangga\nTES PRINTER BERHASIL\n--------------------\n\n\n');kirimCetak([0x1b,0x40,0x1b,0x61,0x01].concat(Array.from(t)))}};
