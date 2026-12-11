@@ -96,6 +96,7 @@ nav button{font-size:13px}
 <section id="v-kas" class="hide"><h2>Tutup kas harian</h2><input id="ktg" type="date"><div id="kasbox"></div></section>
 <section id="v-scan" class="hide"><h2>Scan pengambilan</h2>
  <input id="sc" inputmode="none" autocomplete="off" placeholder="Arahkan scanner ke barcode di label">
+ <div id="scst" style="margin:-4px 0 6px;font-size:13px"></div><div id="sclast" class="mu" style="margin-bottom:6px"></div>
  <div class="row" style="margin-bottom:8px"><button id="scm">Ketik manual</button></div>
  <div id="scr"></div><div class="card" id="scs" style="margin-top:12px"></div></section>
 </main>
@@ -109,7 +110,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='1.6-kas2';
+const VERSI='1.7-label2';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -129,7 +130,7 @@ let PIN=localStorage.getItem('pin')||'',USER=null,LAY=[],ITEMS=[],EDIT=null,TAB=
 const LOGO=new Image(),LOGOP=new Image();LOGO.src='logo.png';LOGOP.src='logo_print.png';
 
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)}
-const RD=['login','layanan','pengaturan','pesanan','detail','dashboard','pengeluaran','kasHari','cariKode','scan'];
+const RD=['login','layanan','pengaturan','pesanan','detail','dashboard','pengeluaran','kasHari','cariKode','scan','riwayatScan'];
 const isNet=e=>!!(e&&e.net);
 async function api(action,data,opt){opt=opt||{};
  const w=RD.indexOf(action)<0&&!opt.quiet;PEND++;$('ld').style.display='block';if(w){WP++;$('wait').style.display='flex'}
@@ -164,12 +165,12 @@ function masuk(){
  $('nav').innerHTML=tabs.map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
  $('nav').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
  if(USER.role==='owner'){$('bm').classList.remove('hide');$('bk').classList.remove('hide');$('rg').classList.remove('hide')}
- fillLay();show(tabs[0][0]);updOff();sinkron()}
+ fillLay();show(tabs[0][0]);updOff();sinkron();bleWarm()}
 $('go').onclick=()=>{PIN=$('pin').value.trim();login()};
 $('out').onclick=()=>{localStorage.removeItem('pin');location.reload()};
 function show(t){TAB=t;if(t!=='nota'&&BULK)setBulk(false);['dash','nota','order','keluar','kas','scan'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==t));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
- if(t==='dash')loadDash();if(t==='nota')loadList();if(t==='keluar')loadKeluar();if(t==='kas')loadKas();if(t==='scan'){scSum();scFocus()}}
+ if(t==='dash')loadDash();if(t==='nota')loadList();if(t==='keluar')loadKeluar();if(t==='kas')loadKas();if(t==='scan'){scMuat();scFocus()}}
 setInterval(()=>{if(!USER||document.hidden||$('modal').style.display==='flex')return;
  if(TAB==='dash')loadDash();if(TAB==='nota'&&!BULK&&document.activeElement.id!=='q')loadList()},30000);
 
@@ -224,14 +225,18 @@ $('save').onclick=async()=>{
  catch(e){toast(isNet(e)?'Ralat butuh internet. Coba lagi saat tersambung.':e.message)}finally{$('save').disabled=false}};
 
 // ===== Scan barcode saat menyerahkan cucian: otomatis tercatat diambil dan lunas =====
-let SCO=null,SCL=[],SCM=false,SCT,SCU=null,SCX=null,SCS={n:0,bayar:0,list:[]};
-const scFocus=()=>setTimeout(()=>$('sc').focus(),60);
-function scSum(){$('scs').innerHTML=`<b>Sesi ini</b><div class="li"><span>Cucian diserahkan</span><b>${SCS.n}</b></div><div class="li"><span>Diterima saat serah terima</span><b>${rp(SCS.bayar)}</b></div><div class="mu">Cash atau QRIS dirinci saat tutup kas.</div>${SCS.list.slice(0,6).map(x=>`<div class="mu">${esc(x)}</div>`).join('')}`}
+let SCO=null,SCL=[],SCM=false,SCT,SCU=null,SCH=null;
+function scReady(){const ok=document.activeElement===$('sc');$('scst').innerHTML=ok?'<span style="color:var(--g)">&#9679; Siap scan</span>':'<span class="r2">&#9675; Belum siap. Ketuk kolom di atas, lalu scan.</span>'}
+const scFocus=()=>setTimeout(()=>{$('sc').focus();scReady()},60);
+$('sc').addEventListener('focus',scReady);$('sc').addEventListener('blur',()=>setTimeout(scReady,0));
+document.addEventListener('keydown',e=>{if(TAB==='scan'&&document.activeElement!==$('sc')&&$('modal').style.display!=='flex'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('sc').focus()});
+async function scMuat(){try{SCH=(await api('riwayatScan',{})).data}catch(e){}scSum()}
+function scSum(){const h=SCH;$('scs').innerHTML=h?`<b>Hari ini</b><div class="li"><span>Cucian diserahkan</span><b>${h.n}</b></div><div class="li"><span>Diterima saat serah terima</span><b>${rp(h.bayarTotal)} <span class="mu">(${h.bayarN} nota)</span></b></div><div class="mu" style="margin:4px 0">Cash atau QRIS dirinci saat tutup kas.</div>${h.list.slice(0,15).map(x=>`<div class="li"><div>${esc(x.jam)} <b>${esc(shortNo(x))}</b> ${esc(x.nama)}</div><div class="r">${x.baru?'<b>'+rp(x.total)+'</b>':'<span class="mu">sudah lunas</span>'}</div></div>`).join('')}`:'<div class="mu">Memuat riwayat hari ini...</div>'}
 $('scm').onclick=()=>{SCM=!SCM;$('sc').inputMode=SCM?'text':'none';$('scm').classList.toggle('on',SCM);$('scm').textContent=SCM?'Mode scanner':'Ketik manual';$('sc').blur();scFocus()};
 $('sc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();scCari($('sc').value)}};
 $('sc').oninput=()=>{clearTimeout(SCT);const v=$('sc').value.trim().toUpperCase();if(/^LD\d{6}-X?\d+$/.test(v)&&v.length>=12)SCT=setTimeout(()=>scCari(v),300)};
 function scGalat(m,k){SCO=null;$('scr').innerHTML=`<div class="card" style="border:2px solid var(--rd)"><b class="r2" style="font-size:17px">${esc(m)}</b><div class="mu">Kode: ${esc(k)}</div></div>`;navigator.vibrate&&navigator.vibrate([100,60,100])}
-async function scCari(k){k=String(k).trim().toUpperCase();if(!k)return;$('sc').value='';
+async function scCari(k){k=String(k).trim().toUpperCase();if(!k)return;$('sc').value='';$('sclast').textContent='Terbaca: '+k+' ('+new Date().toLocaleTimeString('id-ID')+')';
  if(/^LD\d{6}-X?\d+$/.test(k)){await scAksi(k);return}       // hasil scan barcode: langsung diproses
  try{const r=(await api('scan',{kode:k})).data.cocok;if(r.length===1)scTampil(r[0]);else scPilih(r)}   // kode ketikan manual: konfirmasi dulu
  catch(e){scGalat(e.message,k)}
@@ -245,15 +250,12 @@ function scTampil(o){SCO=o;const lunas=o.bayar==='Lunas',amb=o.status==='Diambil
   <div style="margin:8px 0"><span class="bd ${lunas?'':'w'}">${lunas?'Lunas '+esc(o.metode||''):'BELUM LUNAS'}</span>${amb?`<span class="bd x">Sudah diambil ${esc(o.diambil)}</span>`:''}</div>
   ${amb?'<p class="r2"><b>Cucian ini sudah pernah diambil. Pastikan tidak ada pengambilan ganda.</b></p>':`${lunas?'':'<div style="font-size:24px;font-weight:700;color:#b7791f;margin-bottom:6px">TERIMA '+rp(o.total)+'</div>'}<button class="pri" data-a="1">Serahkan${lunas?'':' dan catat lunas'}</button>`}</div>`}
 async function scAksi(noNota){
- try{const j=(await api('ambilScan',{noNota})).data;
-  SCS.n++;if(j.barusLunas)SCS.bayar+=j.total;SCX={noNota:j.noNota,total:j.total,baru:j.barusLunas};
-  SCS.list.unshift(shortNo(j)+' '+j.nama+' - '+(j.barusLunas?'terima '+rp(j.total):'sudah lunas sebelumnya'));
-  clearTimeout(SCU);
+ try{const j=(await api('ambilScan',{noNota})).data;clearTimeout(SCU);
   $('scr').innerHTML=`<div class="card" style="border:2px solid var(--g);background:#eaf4f1"><b style="font-size:18px">&#10003; ${esc(j.nama)} - ${esc(j.ringkas)}</b>
    ${j.barusLunas?`<div style="font-size:28px;font-weight:700;margin:6px 0;color:var(--g)">TERIMA ${rp(j.total)}</div><div class="mu">Tercatat lunas. Cash atau QRIS dirinci saat tutup kas.</div>`:'<div class="mu" style="margin-top:4px">Sudah lunas sebelumnya. Tinggal diserahkan.</div>'}
    <button id="scu" data-u="${j.noNota}" style="margin-top:8px;border-color:var(--rd);color:var(--rd)">Salah scan? Batalkan</button></div>`;
   SCU=setTimeout(()=>{const b=$('scu');if(b)b.remove()},120000);
-  SCO=null;navigator.vibrate&&navigator.vibrate(90);scSum()}
+  SCO=null;navigator.vibrate&&navigator.vibrate(90);scMuat()}
  catch(e){scGalat(e.message,noNota)}
  scFocus()}
 $('scr').onclick=async e=>{
@@ -261,8 +263,7 @@ $('scr').onclick=async e=>{
  if(e.target.dataset.a&&SCO)return scAksi(SCO.noNota);
  const u=e.target.dataset.u;
  if(u){if(!confirm('Batalkan penyerahan nota ini? Owner akan diberi tahu.'))return;
-  try{await api('batalScan',{noNota:u});if(SCX&&SCX.noNota===u){SCS.n--;if(SCX.baru)SCS.bayar-=SCX.total;SCS.list.shift()}
-   $('scr').innerHTML='<div class="card" style="border:2px solid #e0a800"><b>Penyerahan dibatalkan.</b><div class="mu">Nota kembali berstatus di laundry.</div></div>';scSum()}catch(err){toast(err.message)}scFocus()}};
+  try{await api('batalScan',{noNota:u});$('scr').innerHTML='<div class="card" style="border:2px solid #e0a800"><b>Penyerahan dibatalkan.</b><div class="mu">Nota kembali berstatus di laundry.</div></div>';scMuat()}catch(err){toast(err.message)}scFocus()}};
 
 // ===== Ketik kode dari laporan karyawan (owner) =====
 function parseKode(t){const out=[],seen={};
@@ -332,11 +333,11 @@ function detailAnt(it){const n=it.n;
  <div class="bd w" style="margin:8px 0">${it.gagal?'Gagal sinkron: '+esc(it.gagal):'Tersimpan di HP, menunggu internet'}</div>
  <div>${n.items.map(i=>`<div class="li"><div>${esc(i.layanan)}<div class="mu">${num(i.qty)} ${i.satuan} x ${rp(i.harga)}</div></div><div>${rp(i.subtotal)}</div></div>`).join('')}</div>
  <div class="tot"><span>Total</span><span>${rp(n.total)}</span></div>
- <button class="pri" id="a1">Cetak label cucian</button>
+ <div class="row"><button id="a6">Lihat label</button><button class="pri" id="a1" style="flex:2">Cetak label cucian</button></div>
  <div class="row" style="margin:8px 0"><button id="a2">Kirim nota (gambar)</button><button id="a3">Kirim teks</button></div>
  ${it.gagal?'<button id="a4" style="width:100%;margin-bottom:8px">Coba sinkron lagi</button>':''}
  <button id="a5" style="width:100%;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
- $('a1').onclick=()=>cetakLabel(n);$('a2').onclick=()=>kirimWA(n);$('a3').onclick=()=>kirimTeks(n);$('a5').onclick=closeModal;
+ $('a6').onclick=()=>lihatLabel(n);$('a1').onclick=()=>cetakLabel(n);$('a2').onclick=()=>kirimWA(n);$('a3').onclick=()=>kirimTeks(n);$('a5').onclick=closeModal;
  if(it.gagal)$('a4').onclick=()=>{closeModal();sinkron(true)}}
 
 // ====== DAFTAR NOTA ======
@@ -387,7 +388,7 @@ async function detail(r){
   ${own&&!del?`<div class="mu">Pengambilan</div><div class="row" style="margin:4px 0 8px">${[['Diterima','Di laundry'],['Diambil','Sudah diambil']].map(a=>`<button class="${(a[0]==='Diambil')===(r.status==='Diambil')?'on':''}" data-s="${a[0]}">${a[1]}</button>`).join('')}</div>
   <div class="mu">Pembayaran</div><div class="row" style="margin:4px 0 8px"><button data-b="Belum" class="${r.bayar!=='Lunas'?'on':''}">Belum</button><button data-b="Lunas" data-m="Cash" class="${r.bayar==='Lunas'&&r.metode!=='QRIS'?'on':''}">Lunas Cash</button><button data-b="Lunas" data-m="QRIS" class="${r.bayar==='Lunas'&&r.metode==='QRIS'?'on':''}">Lunas QRIS</button></div>
   <div class="mu">Sekali ketuk</div><div class="row" style="margin:4px 0 8px"><button data-ab="Cash">Diambil + Lunas Cash</button><button data-ab="QRIS">Diambil + Lunas QRIS</button></div>`:''}
-  ${del?(own?'<button data-act="pulih" style="width:100%">Pulihkan nota</button>':''):`<div class="row" style="margin-bottom:8px"><button data-act="label">Cetak label</button><button data-act="cetak">Nota lengkap</button></div>
+  ${del?(own?'<button data-act="pulih" style="width:100%">Pulihkan nota</button>':''):`<div class="row" style="margin-bottom:8px"><button data-act="lihat">Lihat label</button><button data-act="label">Cetak label</button><button data-act="cetak">Nota lengkap</button></div>
   <div class="row" style="margin-bottom:8px"><button data-act="wa">Kirim nota (gambar)</button><button data-act="teks">Kirim teks</button></div>
   <div class="row"><button data-act="ralat">Ralat</button><button class="dng" data-act="hapus">Hapus</button></div>`}
   <button data-act="tutup" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
@@ -398,7 +399,7 @@ async function detail(r){
     else if(b.dataset.b){await api('bayar',{noNota:r.noNota,value:b.dataset.b,metode:b.dataset.m||''});toast('Pembayaran diperbarui');closeModal();loadList()}
     else switch(b.dataset.act){
      case'tutup':closeModal();break;
-     case'cetak':cetak(n);break;case'label':cetakLabel(n);break;case'teks':kirimTeks(n);break;
+     case'cetak':cetak(n);break;case'label':cetakLabel(n);break;case'lihat':lihatLabel(n);break;case'teks':kirimTeks(n);break;
      case'wa':kirimWA(n);break;
      case'ralat':EDIT=r.noNota;$('nama').value=r.nama;$('wa').value=r.wa||'';$('ket').value=r.keterangan||'';
       ITEMS=items.map(i=>({layanan:i.layanan,jenis:i.jenis,satuan:i.satuan,harga:i.harga,qty:i.qty}));PAY=r.bayar==='Lunas'?(r.metode==='QRIS'?'QRIS':'Cash'):'Belum';drawPay();
@@ -546,8 +547,9 @@ async function bleConnect(){
  if(BLE&&BLE.dev.gatt.connected)return BLE.ch;
  if(LASTDEV){try{return await bleOpen(LASTDEV)}catch(e){LASTDEV=null}}
  if(navigator.bluetooth.getDevices){try{const nm=localStorage.getItem('bd'),d=(await navigator.bluetooth.getDevices()).find(x=>x.name===nm);if(d)return await bleOpen(d)}catch(e){}}
- const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BSV});
- localStorage.setItem('bd',dev.name||'');return await bleOpen(dev)}
+ const nm=localStorage.getItem('bd');   // printer tersimpan: daftar pilihan hanya menampilkan printer itu
+ const dev=await navigator.bluetooth.requestDevice(nm?{filters:[{name:nm}],optionalServices:BSV}:{acceptAllDevices:true,optionalServices:BSV});
+ localStorage.setItem('bd',dev.name||nm||'');return await bleOpen(dev)}
 async function bleSend(bytes){const ch=await bleConnect(),a=Uint8Array.from(bytes);
  for(let i=0;i<a.length;i+=BC){const part=a.slice(i,i+BC);
   if(ch.properties.writeWithoutResponse)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part);
@@ -555,7 +557,7 @@ async function bleSend(bytes){const ch=await bleConnect(),a=Uint8Array.from(byte
 function rawbt(bytes){let bin='';for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.slice(i,i+8192));
  location.href='intent:base64,'+btoa(bin)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;'}
 async function kirimCetak(bytes){
- if(PM==='ble'){$('wait').style.display='flex';try{await bleSend(bytes);toast('Terkirim ke printer')}catch(e){if(e.name!=='NotFoundError')toast(e.message)}finally{$('wait').style.display='none'}return}
+ if(PM==='ble'){$('wait').style.display='flex';try{await bleSend(bytes);toast('Terkirim ke printer')}catch(e){if(e.name!=='NotFoundError')toast(e.message);else if(localStorage.getItem('bd'))toast('Printer tidak ditemukan atau pemilihan dibatalkan. Nyalakan printer, atau ganti lewat menu Printer.')}finally{$('wait').style.display='none'}return}
  rawbt(bytes)}
 
 // Versi ringkas (teks + logo kecil) untuk Bluetooth langsung: datanya kecil sehingga cepat
@@ -584,6 +586,13 @@ function escposNota(n){
 
 // Label cucian: teks pendek (sekitar 12 baris) untuk ditempel pada cucian
 // Barcode Code 128 bawaan printer (ESC/POS): tinggi 64, lebar modul 2, angka di bawah barcode
+const C128=["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
+function code128B(t){const v=[104];for(const ch of String(t)){const c=ch.charCodeAt(0);if(c<32||c>126)continue;v.push(c-32)}
+ let sum=104;for(let i=1;i<v.length;i++)sum+=i*v[i];v.push(sum%103);v.push(106);return v.map(x=>C128[x]).join('')}
+function barcodeCanvas(text,mod,h,W){const w=code128B(text),n=[...w].reduce((a,c)=>a+ +c,0)*mod,c=document.createElement('canvas');c.width=W;c.height=h;
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,h);x.fillStyle='#000';let px=Math.floor((W-n)/2),bar=true;
+ for(const ch of w){const d=+ch*mod;if(bar)x.fillRect(px,0,d,h);px+=d;bar=!bar}return c}
+let BM=localStorage.getItem('bm')||'bawaan';
 function barcodeCmd(t){t=String(t).replace(/[^\x20-\x7e]/g,'');const d=[0x7b,0x42];for(let i=0;i<t.length;i++)d.push(t.charCodeAt(i));
  return [0x1d,0x68,64,0x1d,0x77,2,0x1d,0x48,2,0x1d,0x66,0,0x1d,0x6b,73,d.length].concat(d)}
 function bigBlock(t,h){const W=384,c=document.createElement('canvas');c.width=W;c.height=h+10;
@@ -608,25 +617,73 @@ function labelBytes(n){
  AL(1);ln(D);B(1);ln('ESTIMASI SELESAI');SZ(0x11);ln(e.hari+' '+e.tgl);ln('jam '+e.jam);SZ(0);ln(D);
  SZ(0x11);ln('Rp'+f(n.total));SZ(0);
  RV(1);SZ(0x11);ln(' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ');SZ(0);RV(0);B(0);
- ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);add(barcodeCmd(n.noNota));ln(E);
+ ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);if(BM==='gambar'){add(rasterBlock(barcodeCanvas(n.noNota,2,64,384)));ln(n.noNota)}else add(barcodeCmd(n.noNota));ln(E);
  add([0x1b,0x64,3]);return o}
 // [/label]
+// Pratinjau label di layar (tanpa printer)
+function renderLabel(n){
+ const W=384,s=2,e=estParts(n)||{hari:'-',tgl:'',jam:''},MONO='"Courier New",Courier,monospace';
+ const run=cv=>{const x=cv.getContext('2d');x.scale(s,s);x.fillStyle='#fff';x.fillRect(0,0,W,3000);x.fillStyle='#000';x.textBaseline='top';let y=8;
+  const C=(t,z,lh,b)=>{x.font=(b?'700 ':'400 ')+z+'px '+MONO;x.textAlign='center';x.fillText(t,W/2,y);y+=lh};
+  const Lf=(t,z,lh)=>{x.font='400 '+z+'px '+MONO;x.textAlign='left';x.fillText(String(t).slice(0,32),10,y);y+=lh};
+  const line=solid=>{x.save();x.lineWidth=solid?2:1;if(!solid)x.setLineDash([4,3]);x.beginPath();x.moveTo(8,y+3);x.lineTo(W-8,y+3);x.stroke();x.restore();y+=10};
+  const wrapN=(t,c)=>{const r=[];let l='';String(t).split(' ').forEach(w=>{const k=l?l+' '+w:w;if(k.length>c&&l){r.push(l);l=w}else l=k});r.push(l);return r.map(q=>q.slice(0,c))};
+  line(true);C('KODE PESANAN',14,18,1);
+  let z=84;x.textAlign='center';do{x.font='700 '+z+'px Roboto,Arial,sans-serif';z-=2}while(x.measureText(shortNo(n)).width>W-24&&z>24);
+  x.fillText(shortNo(n),W/2,y);y+=z+16;
+  C(n.noNota,14,18,0);
+  wrapN(n.nama,16).slice(0,2).forEach(t=>C(t,28,32,1));
+  line(false);
+  const it=n.items.map(i=>i.layanan+' '+num(i.qty)+' '+(i.satuan||''));
+  it.slice(0,4).forEach(t=>Lf(t,14,17));if(it.length>4)Lf('+'+(it.length-4)+' item lainnya',14,17);
+  if(n.keterangan)Lf('Ket: '+n.keterangan,14,17);
+  line(false);C('ESTIMASI SELESAI',14,18,1);C(e.hari+' '+e.tgl,28,32,1);C('jam '+e.jam,28,32,1);line(false);
+  C('Rp'+Number(n.total).toLocaleString('id-ID'),28,34,1);
+  const bt=' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ';x.font='700 28px '+MONO;const bw=x.measureText(bt).width;
+  x.fillRect(W/2-bw/2,y,bw,32);x.fillStyle='#fff';x.textAlign='center';x.fillText(bt,W/2,y+2);x.fillStyle='#000';y+=38;
+  C('Masuk '+(n.tanggal||'').slice(0,16),14,20,0);
+  x.drawImage(barcodeCanvas(n.noNota,2,64,W),0,y,W,64);y+=68;C(n.noNota,14,20,0);
+  line(true);return y+6};
+ const tmp=document.createElement('canvas');tmp.width=W*s;tmp.height=3000*s;const H=Math.ceil(run(tmp));
+ const cv=document.createElement('canvas');cv.width=W*s;cv.height=H*s;run(cv);return cv}
+function lihatLabel(n){const c=renderLabel(n);
+ modal(`<h2>Label cucian ${esc(shortNo(n))}</h2><p class="mu">Contoh label seperti yang dicetak printer thermal. Tidak perlu terhubung ke printer.</p><div id="lv" style="background:#eceff0;padding:10px;border-radius:8px"></div>
+ <div class="row" style="margin-top:10px"><button id="l1" class="pri">Cetak label</button><button id="l2">Tutup</button></div>`);
+ $('lv').appendChild(c);$('l1').onclick=()=>cetakLabel(n);$('l2').onclick=closeModal}
 async function cetakLabel(n){try{await kirimCetak(labelBytes(n))}catch(e){toast('Gagal mencetak: '+e.message)}}
 function kirimTeks(n){
  if(!n.wa)return toast('Nomor WA pelanggan belum diisi');
  window.open('https://wa.me/'+waNum(n.wa)+'?text='+encodeURIComponent(pesanWA(n)),'_blank')}
 async function cetak(n){try{await kirimCetak(PM==='ble'?escposNota(n):rasterBytes(renderNota(n,2,true)))}catch(e){toast('Gagal mencetak: '+e.message)}}
-$('pr').onclick=()=>{
+const bleDidukung=()=>!!(navigator.bluetooth&&navigator.bluetooth.getDevices);
+async function bleDaftar(){try{return bleDidukung()?await navigator.bluetooth.getDevices():[]}catch(e){return []}}
+async function bleWarm(){if(PM!=='ble'||(BLE&&BLE.dev.gatt.connected))return;   // sambungkan lebih dulu agar cetak langsung jalan
+ try{const nm=localStorage.getItem('bd');if(!nm)return;const d=(await bleDaftar()).find(x=>x.name===nm);if(d)await bleOpen(d)}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)bleWarm()});
+$('pr').onclick=async()=>{const ds=await bleDaftar(),sv=localStorage.getItem('bd')||'';
  modal(`<h2>Printer</h2><div class="mu" style="margin-bottom:6px">Cara mencetak</div>
  <div class="row" id="pmr"><button data-m="rawbt" class="${PM==='rawbt'?'on':''}">Lewat RawBT</button><button data-m="ble" class="${PM==='ble'?'on':''}">Bluetooth langsung</button></div>
- <div class="mu" style="margin:10px 0 6px">Kecepatan kirim (Bluetooth langsung)</div>
+ <div class="mu" style="margin:12px 0 6px">Printer tersimpan: <b id="psv">${esc(sv||'belum ada')}</b></div>
+ ${ds.length?`<div class="row" id="pdr" style="flex-wrap:wrap;margin-bottom:6px">${ds.map(d=>`<button data-d="${esc(d.name||'')}" class="${d.name===sv?'on':''}">${esc(d.name||'(tanpa nama)')}</button>`).join('')}</div>`:''}
+ <div class="row"><button id="pg">Pilih / ganti printer</button><button id="pl">Lupakan</button></div>
+ <p class="mu">${bleDidukung()?'Chrome di HP ini mengingat printer yang sudah dipilih, jadi cetak berikutnya langsung tanpa bertanya.':'Chrome di HP ini belum mengingat printer antar pembukaan aplikasi, jadi printer harus dipilih sekali setiap aplikasi dibuka. Aktifkan <b>Web Bluetooth new permissions backend</b> di chrome://flags, atau pakai mode RawBT yang tidak pernah bertanya.'}</p>
+ <div class="mu" style="margin:8px 0 6px">Kecepatan kirim (Bluetooth langsung)</div>
  <div class="row" id="pcr"><button data-c="20" class="${BC<=20?'on':''}">Aman</button><button data-c="180" class="${BC>20?'on':''}">Cepat</button></div>
- <p class="mu">Label cucian berupa teks pendek, cepat di kedua cara. Nota lengkap lewat Bluetooth langsung dicetak versi ringkas, lewat RawBT dicetak tampilan penuh. Bluetooth langsung hanya bisa jika printer mendukung Bluetooth LE. Putuskan printer dari aplikasi lain sebelum mencoba.</p>
- <p class="mu">Versi aplikasi: ${VERSI}</p><button class="pri" id="pt">Tes cetak</button><button id="pb" style="width:100%;margin-top:8px">Tes cetak barcode</button><button id="pc" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
- $('pmr').onclick=e=>{const m=e.target.dataset.m;if(!m)return;PM=m;localStorage.setItem('pm',m);document.querySelectorAll('#pmr button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))};
- $('pcr').onclick=e=>{const c=e.target.dataset.c;if(!c)return;BC=+c;localStorage.setItem('bc',c);document.querySelectorAll('#pcr button').forEach(b=>b.classList.toggle('on',b.dataset.c===c))};
+ <div class="mu" style="margin:8px 0 6px">Barcode di label</div>
+ <div class="row" id="pbr"><button data-b="bawaan" class="${BM==='bawaan'?'on':''}">Bawaan printer</button><button data-b="gambar" class="${BM==='gambar'?'on':''}">Gambar</button></div>
+ <p class="mu">Versi aplikasi: ${VERSI}</p>
+ <button class="pri" id="pt">Tes cetak</button><button id="pb" style="width:100%;margin-top:8px">Tes cetak barcode</button><button id="pc" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Tutup</button>`);
+ const tog=(sel,att,val)=>document.querySelectorAll(sel+' button').forEach(b=>b.classList.toggle('on',b.dataset[att]===val));
+ $('pmr').onclick=e=>{const m=e.target.dataset.m;if(!m)return;PM=m;localStorage.setItem('pm',m);tog('#pmr','m',m)};
+ $('pcr').onclick=e=>{const c=e.target.dataset.c;if(!c)return;BC=+c;localStorage.setItem('bc',c);tog('#pcr','c',c)};
+ $('pbr').onclick=e=>{const b=e.target.dataset.b;if(!b)return;BM=b;localStorage.setItem('bm',b);tog('#pbr','b',b)};
+ if($('pdr'))$('pdr').onclick=e=>{const d=e.target.dataset.d;if(d===undefined)return;localStorage.setItem('bd',d);BLE=null;LASTDEV=null;$('psv').textContent=d;tog('#pdr','d',d);bleWarm();toast('Printer '+d+' dipakai')};
+ $('pg').onclick=async()=>{BLE=null;LASTDEV=null;localStorage.removeItem('bd');
+  try{const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BSV});localStorage.setItem('bd',dev.name||'');await bleOpen(dev);toast('Printer '+(dev.name||'')+' tersimpan dan terhubung');closeModal()}
+  catch(e){if(e.name!=='NotFoundError')toast(e.message)}};
+ $('pl').onclick=async()=>{try{for(const d of await bleDaftar())if(d.forget)await d.forget()}catch(e){}localStorage.removeItem('bd');BLE=null;LASTDEV=null;$('psv').textContent='belum ada';toast('Printer dilupakan')};
  $('pc').onclick=closeModal;
- $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(barcodeCmd('LD261126-001'),[10,10,10]));
+ $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(BM==='gambar'?rasterBlock(barcodeCanvas('LD261126-001',2,64,384)):barcodeCmd('LD261126-001'),[10,10,10]));
  $('pt').onclick=()=>{const t=new TextEncoder().encode('Laundry Tetangga\nTES PRINTER BERHASIL\n--------------------\n\n\n');kirimCetak([0x1b,0x40,0x1b,0x61,0x01].concat(Array.from(t)))}};
 function waNum(w){let d=String(w||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d}
 async function kirimWA(n){
@@ -639,10 +696,10 @@ async function kirimWA(n){
 function showNota(n,baru){
  const c=renderNota(n,2);
  modal(`<h2>${baru?(n.ralat?'Ralat tersimpan':n.offline?'Tersimpan di HP (menunggu internet)':'Order tersimpan'):'Nota'} ${esc(n.noNota)}</h2><div id="pv"></div>
- <button class="pri" id="b1">Cetak label cucian</button>
+ <div class="row"><button id="b6">Lihat label</button><button class="pri" id="b1" style="flex:2">Cetak label cucian</button></div>
  <div class="row" style="margin:8px 0"><button id="b2">Kirim nota (gambar)</button><button id="b4">Kirim teks</button></div>
  <div class="row"><button id="b5" style="border-color:var(--ln);color:var(--mu)">Cetak nota lengkap</button><button id="b3" style="border-color:var(--ln);color:var(--mu)">Selesai</button></div>`);
- $('pv').appendChild(c);$('b1').onclick=()=>cetakLabel(n);$('b2').onclick=()=>kirimWA(n);$('b4').onclick=()=>kirimTeks(n);$('b5').onclick=()=>cetak(n);$('b3').onclick=closeModal}
+ $('pv').appendChild(c);$('b6').onclick=()=>lihatLabel(n);$('b1').onclick=()=>cetakLabel(n);$('b2').onclick=()=>kirimWA(n);$('b4').onclick=()=>kirimTeks(n);$('b5').onclick=()=>cetak(n);$('b3').onclick=closeModal}
 
 // ===== PWA: pasang, pembaruan otomatis =====
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
