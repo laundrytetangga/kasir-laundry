@@ -91,7 +91,7 @@ nav button{font-size:13px}
  <section id="v-keluar" class="hide"><h2>Pengeluaran</h2>
   <div class="card"><select id="kk"><option value="">Pilih kategori</option></select>
   <input id="kd" placeholder="Keterangan (opsional)"><input id="kj" type="text" inputmode="numeric" placeholder="Jumlah (Rp)">
-  <input id="kt" type="date"><button class="pri" id="ksave">Catat pengeluaran</button></div>
+  <select id="ksum"><option value="Non-tunai">Dibayar non-tunai (transfer / rekening)</option><option value="Kas laci">Dibayar tunai dari kas laci</option></select><input id="kt" type="date"><button class="pri" id="ksave">Catat pengeluaran</button></div>
   <div class="tot"><span>Bulan ini</span><span id="ktot"></span></div><div id="kper" class="card hide"></div><div id="klist"></div></section>
 <section id="v-kas" class="hide"><h2>Tutup kas harian</h2><input id="ktg" type="date"><div id="kasbox"></div></section>
 <section id="v-scan" class="hide"><h2>Scan pengambilan</h2>
@@ -111,7 +111,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='2.0-kaskasir';
+const VERSI='2.1-kassama';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -291,7 +291,7 @@ async function wakeOn(){try{if(WAKE&&USER&&USER.role==='kasir'&&'wakeLock' in na
 let KK=null,KKQ={},KKV={};
 const gkk=id=>{const e=$(id);return e?(+e.value.replace(/\D/g,'')||0):0};
 function kkHitung(d,q,awal){const bl=d.belumDirinci,tB=bl.reduce((t,x)=>t+x.total,0),qB=bl.filter(x=>q[x.noNota]).reduce((t,x)=>t+x.total,0);
- const qris=d.qrisEks.total+qB,cash=d.cashEks.total+tB-qB;return{tot:qris+cash,qris,cash,seh:awal+cash-d.keluarTotal}}
+ const qris=d.qrisEks.total+qB,cash=d.cashEks.total+tB-qB;return{tot:qris+cash,qris,cash,seh:awal+cash+(d.lain||0)-d.keluarTotal-(d.diambil||0)}}
 function kkSimpanIsian(){KKV={a:$('kka')?$('kka').value:'',f:$('kkf')?$('kkf').value:'',r:$('kkr')?$('kkr').value:''}}
 async function loadKK(keep){if(keep)kkSimpanIsian();else{KKQ={};KKV={}}try{KK=(await api('kkHari',{})).data;drawKK()}catch(e){toast(e.message)}}
 function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
@@ -300,11 +300,13 @@ function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
  <div class="card"><b>2. Pembayaran diterima</b>
   ${bl.length?`<div class="mu" style="margin:4px 0 8px">Tandai yang dibayar lewat <b>QRIS</b>. Sisanya dihitung Cash.</div>${bl.map(x=>`<div class="li"><div><b>${esc(shortNo(x))}</b> ${esc(x.nama)}<div class="mu">${rp(x.total)}</div></div><div class="row" style="flex:0 0 auto;gap:6px"><button data-kq="${x.noNota}:Cash" class="on" style="padding:6px 12px">Cash</button><button data-kq="${x.noNota}:QRIS" style="padding:6px 12px">QRIS</button></div></div>`).join('')}`:''}
   <div class="li"><span>Total pembayaran</span><b id="kkt"></b></div><div class="li"><span>- Dibayar QRIS</span><b id="kkq"></b></div><div class="li"><b>Cash masuk</b><b id="kkc"></b></div></div>
- <div class="card"><b>3. Pengeluaran dari kas laci</b><div class="mu" style="margin:4px 0 8px">Biaya yang dibayar tunai dari laci (di luar pengeluaran yang dicatat owner).</div>
-  ${d.keluar.map(x=>`<div class="li"><div>${esc(x.ket)}<div class="mu">${esc(x.jam)}</div></div><div class="r"><b>${rp(x.jumlah)}</b><br><a href="#" data-kx="${x.id}" style="color:var(--rd);font-size:13px">hapus</a></div></div>`).join('')}
-  <div class="row" style="margin-top:8px"><input id="kkk" placeholder="Untuk apa"><input id="kkj" inputmode="numeric" placeholder="Rp" style="max-width:120px"><button id="kkadd" style="margin-bottom:8px">Tambah</button></div>
+ <div class="card"><b>3. Pengeluaran dari kas laci</b><div class="mu" style="margin:4px 0 8px">Biaya tunai dari laci. Otomatis tercatat di laporan pengeluaran owner dengan kategori yang sama.</div>
+  ${d.keluar.map(x=>`<div class="li"><div>${esc(x.kategori)}${x.ket?' - '+esc(x.ket):''}<div class="mu">${esc(x.jam)}</div></div><div class="r"><b>${rp(x.jumlah)}</b><br><a href="#" data-kx="${x.id}" style="color:var(--rd);font-size:13px">hapus</a></div></div>`).join('')}
+  <select id="kkc2" style="margin-top:8px"><option value="">Pilih kategori</option>${d.kategori.map(k=>`<option>${esc(k)}</option>`).join('')}</select>
+  <div class="row"><input id="kkk" placeholder="Keterangan (opsional)"><input id="kkj" inputmode="numeric" placeholder="Rp" style="max-width:120px"><button id="kkadd" style="margin-bottom:8px">Tambah</button></div>
   <div class="li"><b>Total pengeluaran</b><b>${rp(d.keluarTotal)}</b></div></div>
  <div class="card"><b>4. Hitung uang di laci</b>
+  ${d.lain?`<div class="li"><span>+ Pemasukan lain <span class="mu">(diisi owner)</span></span><b>${rp(d.lain)}</b></div>`:''}${d.diambil?`<div class="li"><span>- Diambil owner</span><b>${rp(d.diambil)}</b></div>`:''}
   <div class="li"><span>Kas seharusnya <span class="mu">(awal + cash - pengeluaran)</span></span><b id="kks"></b></div>
   <input id="kkf" inputmode="numeric" placeholder="Uang di laci saat ini (hasil hitung)" style="margin-top:8px">
   <div class="tot"><span>Selisih</span><span id="kksl">-</span></div>
@@ -329,8 +331,8 @@ $('kkbox').onclick=async e=>{
  if(q){const [no,m]=q.split(':');if(m==='QRIS')KKQ[no]=true;else delete KKQ[no];e.target.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.target));return updKK()}
  const x=e.target.dataset.kx;
  if(x){e.preventDefault();if(!confirm('Hapus pengeluaran ini?'))return;try{await api('kkKeluarHapus',{id:x});loadKK(true)}catch(err){toast(err.message)}return}
- if(e.target.id==='kkadd'){const ket=$('kkk').value.trim(),j=gkk('kkj');if(!ket||!j)return toast('Isi keterangan dan jumlah');
-  try{await api('kkKeluarTambah',{ket,jumlah:j});loadKK(true)}catch(err){toast(err.message)}return}
+ if(e.target.id==='kkadd'){const kat=$('kkc2').value,ket=$('kkk').value.trim(),j=gkk('kkj');if(!kat||!j)return toast('Pilih kategori dan isi jumlah');
+  try{await api('kkKeluarTambah',{kategori:kat,ket,jumlah:j});loadKK(true)}catch(err){toast(err.message)}return}
  if(e.target.id==='kksimpan'){const d=KK;
   if($('kkf').value==='')return toast('Isi uang di laci saat ini');
   if(!d.adaPrev&&$('kka').value==='')return toast('Isi saldo awal');
@@ -339,13 +341,13 @@ $('kkbox').onclick=async e=>{
   if(!confirm('Simpan penutupan kas? Uang di laci '+rp(gkk('kkf'))+' menjadi saldo awal besok.'))return;
   try{const j=await api('kkTutup',{saldoAwal:$('kka')?$('kka').value.replace(/\D/g,''):'',kasFisik:gkk('kkf'),alasan:al,qrisPilih:Object.keys(KKQ)});
    toast(j.data.selisih===0?'Kas pas. Tersimpan.':'Tersimpan dengan selisih. Owner diberi tahu.');KKV={};loadKK(true)}catch(err){toast(err.message)}}};
-function laporanKasirHtml(d){const l=d.laporanKasir,r=l&&l.rec;
- if(!r)return `<div class="card"><b>Laporan kasir hari ini</b><div class="mu" style="margin-top:4px">Kasir belum menutup kas hari ini.</div>${l&&l.keluar.length?l.keluar.map(x=>`<div class="mu">- ${esc(x.ket)}: ${rp(x.jumlah)}</div>`).join(''):''}</div>`;
- return `<div class="card"><b>Laporan kasir hari ini</b>
-  <div class="li"><span>Saldo awal</span><b>${rp(r.saldoAwal)}</b></div><div class="li"><span>Cash masuk</span><b>${rp(r.cash)}</b></div><div class="li"><span>Pengeluaran kasir</span><b>${rp(r.keluar)}</b></div>
-  <div class="li"><span>Kas seharusnya</span><b>${rp(r.seharusnya)}</b></div><div class="li"><span>Kas menurut kasir</span><b>${rp(r.fisik)}</b></div>
-  <div class="li"><b>Selisih</b><b class="${r.selisih===0?'g':'r2'}">${r.selisih===0?'Pas':(r.selisih>0?'Lebih ':'Kurang ')+rp(Math.abs(r.selisih))}</b></div>
-  ${r.alasan?`<div class="mu"><b>Alasan kasir:</b> ${esc(r.alasan)}</div>`:''}${l.keluar.map(x=>`<div class="mu">- ${esc(x.ket)}: ${rp(x.jumlah)}</div>`).join('')}</div>`}
+function laporanKasirHtml(d){const r=d.ada,kl=(d.keluarList||[]).map(x=>`<div class="mu">- ${esc(x.kategori)}${x.ket?' '+esc(x.ket):''}: ${rp(x.jumlah)} (${esc(x.oleh)})</div>`).join('');
+ if(!r)return `<div class="card"><b>Penutupan kas hari ini</b><div class="mu" style="margin-top:4px">Belum ada yang menutup kas.</div>${kl}</div>`;
+ return `<div class="card"><b>Penutupan kas hari ini</b> <span class="mu">disimpan oleh ${esc(r.oleh)}</span>
+  <div class="li"><span>Kas seharusnya</span><b>${rp(r.seharusnya)}</b></div><div class="li"><span>Uang di laci</span><b>${rp(r.fisik)}</b></div>
+  <div class="li"><b>Selisih</b><b class="${r.selisihKas===0?'g':'r2'}">${r.selisihKas===0?'Pas':(r.selisihKas>0?'Lebih ':'Kurang ')+rp(Math.abs(r.selisihKas))}</b></div>
+  ${r.catatan?`<div class="mu"><b>Alasan / catatan:</b> ${esc(r.catatan)}</div>`:''}${kl}
+  <div class="mu" style="margin-top:6px">Lengkapi di bawah (QRIS, uang diambil, pemasukan lain) lalu simpan untuk memperbarui catatan yang sama.</div></div>`}
 
 // ===== Ketik kode dari laporan karyawan (owner) =====
 function parseKode(t){const out=[],seen={};
@@ -522,8 +524,7 @@ function drawKas(){const d=KS,a=d.ada,AK={'HAPUS':'Nota dihapus','RALAT':'Nota d
   <div class="li"><span>Kas awal${a?'':' (dari penutupan sebelumnya)'}</span>${inp('ka','Rp')}</div>
   <div class="li"><span>+ Cash masuk <span class="mu" id="kcn"></span></span><b id="kcm">${rp(d.cashMasuk)}</b></div>
   <div class="li"><span>+ Pemasukan lain (tunai)</span>${inp('kpl','Rp')}</div>
-  <div class="li"><span>- Pengeluaran hari ini</span><b>${rp(d.pengeluaran)}</b></div>
-  <div class="li"><span>- Di antaranya non-tunai</span>${inp('kn','Rp')}</div>
+  <div class="li"><span>- Pengeluaran tunai (kas laci)</span><b>${rp(d.pengeluaran)}</b></div>
   <div class="li"><span>- Diambil / disetor owner</span>${inp('kd2','Rp')}</div>
   <div class="li"><b>Kas seharusnya</b><b id="ks">Rp0</b></div></div>
  <div class="card"><b>Hitung uang tunai di laci</b><input id="kf" inputmode="numeric" placeholder="Uang tunai di laci (Rp)" style="margin-top:8px"><div class="tot"><span>Selisih kas</span><span id="ksl">-</span></div></div>
@@ -532,28 +533,28 @@ function drawKas(){const d=KS,a=d.ada,AK={'HAPUS':'Nota dihapus','RALAT':'Nota d
  <input id="kc" placeholder="Catatan (opsional)"><button class="pri" id="kts">${a?'Perbarui penutupan kas':'Simpan penutupan kas'}</button>
  <div class="card" style="margin-top:12px"><b>Perlu dicek</b>${flags}</div>
  <div class="card"><b>Riwayat penutupan</b>${d.riwayat.length?d.riwayat.map(r=>`<div class="li"><span>${r.tgl.split('-').reverse().join('/')}</span><b class="${r.selisihKas===0?'g':'r2'}">${r.selisihKas===0?'Pas':'Selisih '+rp(r.selisihKas)}</b></div>`).join(''):'<p class="mu">Belum ada penutupan.</p>'}</div>`;
- ['ka','kn','kd2','kpl','kf','kq'].forEach(i=>numIn($(i)));
- $('ka').value=fn(a?a.kasAwal:d.kasAwalSaran);if(a){$('kn').value=fn(Math.max(0,d.pengeluaran-a.pengeluaran));$('kd2').value=fn(a.diambil);$('kpl').value=fn(a.pemasukanLain||0);$('kf').value=fn(a.fisik);$('kc').value=a.catatan||'';if(a.qrisMutasi!=='')$('kq').value=fn(a.qrisMutasi)}
+ ['ka','kd2','kpl','kf','kq'].forEach(i=>numIn($(i)));
+ $('ka').value=fn(a?a.kasAwal:d.kasAwalSaran);if(a){$('kd2').value=fn(a.diambil);$('kpl').value=fn(a.pemasukanLain||0);$('kf').value=fn(a.fisik);$('kc').value=a.catatan||'';if(a.qrisMutasi!=='')$('kq').value=fn(a.qrisMutasi)}
  updKas()}
 function updKas(){if(!KS)return;const dr=KS.belumDirinci||[],isQ=x=>KQ[x.noNota],qr=dr.filter(isQ).reduce((t,x)=>t+x.total,0),cs=dr.filter(x=>!isQ(x)).reduce((t,x)=>t+x.total,0);
  const cash=KS.cashMasuk+cs,qris=KS.qrisSistem+qr;
  $('kcm').textContent=rp(cash);$('kcn').textContent='('+(KS.cashNota+dr.filter(x=>!isQ(x)).length)+' nota)';$('kqm').textContent=rp(qris);$('kqn').textContent='('+(KS.qrisNota+dr.filter(isQ).length)+' nota)';
- const seh=gk('ka')+cash+gk('kpl')-Math.max(0,KS.pengeluaran-gk('kn'))-gk('kd2');$('ks').textContent=rp(seh);
+ const seh=gk('ka')+cash+gk('kpl')-KS.pengeluaran-gk('kd2');$('ks').textContent=rp(seh);
  const sel=(el,v,ada)=>{el.textContent=!ada?'-':v===0?'Pas':(v>0?'Lebih ':'Kurang ')+rp(Math.abs(v));el.style.color=!ada?'':v===0?'var(--g)':v>0?'#b7791f':'var(--rd)'};
  sel($('ksl'),gk('kf')-seh,$('kf').value!=='');sel($('kqs'),gk('kq')-qris,$('kq').value!=='')}
 $('kasbox').oninput=updKas;
 $('kasbox').onclick=async e=>{const q=e.target.dataset.qk;
  if(q){const [no,mt]=q.split(':');if(mt==='QRIS')KQ[no]=true;else delete KQ[no];e.target.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.target));return updKas()}
  if(e.target.id!=='kts')return;if($('kf').value==='')return toast('Isi uang tunai di laci dulu');
- try{const j=await api('kasTutup',{tanggal:$('ktg').value,kasAwal:gk('ka'),nonKas:gk('kn'),diambil:gk('kd2'),pemasukanLain:gk('kpl'),qrisPilih:Object.keys(KQ),kasFisik:gk('kf'),qrisMutasi:$('kq').value===''?'':gk('kq'),catatan:$('kc').value.trim()});
+ try{const j=await api('kasTutup',{tanggal:$('ktg').value,kasAwal:gk('ka'),diambil:gk('kd2'),pemasukanLain:gk('kpl'),qrisPilih:Object.keys(KQ),kasFisik:gk('kf'),qrisMutasi:$('kq').value===''?'':gk('kq'),catatan:$('kc').value.trim()});
   toast(j.data.selisihKas===0?'Kas pas. Tersimpan.':'Tersimpan. Ada selisih kas.');loadKas()}catch(err){toast(err.message)}};
 function numIn(el){el.oninput=()=>{const d=el.value.replace(/\D/g,'');el.value=d?Number(d).toLocaleString('id-ID'):''}}
 numIn($('kj'));
 async function loadKeluar(){try{const d=(await api('pengeluaran')).data;KAT=d.kategori;KROWS=d.rows;$('ktot').textContent=rp(d.total);
  $('kper').classList.toggle('hide',!d.perKategori.length);$('kper').innerHTML=d.perKategori.map(k=>`<div class="li"><span>${esc(k.kategori)}</span><b>${rp(k.jumlah)}</b></div>`).join('');
  const cur=$('kk').value;$('kk').innerHTML='<option value="">Pilih kategori</option>'+KAT.map(k=>`<option>${esc(k)}</option>`).join('');$('kk').value=cur;
- $('klist').innerHTML=d.rows.length?d.rows.map((r,i)=>`<div class="card"><div class="row"><b>${esc(r.kategori)}</b><b class="r">${rp(r.jumlah)}</b></div><div class="mu">${r.tanggal} - ${esc(r.keterangan)} (${esc(r.oleh)})</div><div style="margin-top:6px"><a href="#" data-e="${i}" style="color:var(--g);font-size:14px;margin-right:18px">ubah</a><a href="#" data-x="${r.id}" style="color:var(--rd);font-size:14px">hapus</a></div></div>`).join(''):'<p class="mu">Belum ada pengeluaran bulan ini.</p>'}catch(e){toast(e.message)}}
-$('ksave').onclick=async()=>{try{await api('pengeluaranTambah',{kategori:$('kk').value,keterangan:$('kd').value.trim(),jumlah:$('kj').value.replace(/\D/g,''),tanggal:$('kt').value});
+ $('klist').innerHTML=d.rows.length?d.rows.map((r,i)=>`<div class="card"><div class="row"><b>${esc(r.kategori)}${r.sumber==='Kas laci'?' <span class="bd">Kas laci</span>':''}</b><b class="r">${rp(r.jumlah)}</b></div><div class="mu">${r.tanggal} - ${esc(r.keterangan)} (${esc(r.oleh)})</div><div style="margin-top:6px"><a href="#" data-e="${i}" style="color:var(--g);font-size:14px;margin-right:18px">ubah</a><a href="#" data-x="${r.id}" style="color:var(--rd);font-size:14px">hapus</a></div></div>`).join(''):'<p class="mu">Belum ada pengeluaran bulan ini.</p>'}catch(e){toast(e.message)}}
+$('ksave').onclick=async()=>{try{await api('pengeluaranTambah',{sumber:$('ksum').value,kategori:$('kk').value,keterangan:$('kd').value.trim(),jumlah:$('kj').value.replace(/\D/g,''),tanggal:$('kt').value});
  ['kk','kd','kj'].forEach(i=>$(i).value='');toast('Pengeluaran dicatat');loadKeluar()}catch(e){toast(e.message)}};
 $('klist').onclick=async e=>{const a=e.target;
  if(a.dataset.e!==undefined){e.preventDefault();return ubahKeluar(KROWS[+a.dataset.e])}
@@ -561,10 +562,10 @@ $('klist').onclick=async e=>{const a=e.target;
  try{await api('pengeluaranHapus',{id:a.dataset.x});toast('Pengeluaran dihapus');loadKeluar()}catch(err){toast(err.message)}};
 function ubahKeluar(r){const ks=KAT.indexOf(r.kategori)>=0?KAT:[r.kategori].concat(KAT);
  modal(`<h2>Ubah pengeluaran</h2><select id="ek">${ks.map(k=>`<option ${k===r.kategori?'selected':''}>${esc(k)}</option>`).join('')}</select>
- <input id="ed" placeholder="Keterangan" value="${esc(r.keterangan)}"><input id="ej" inputmode="numeric" placeholder="Jumlah (Rp)"><input id="et" type="date" value="${r.tgl}">
+ <input id="ed" placeholder="Keterangan" value="${esc(r.keterangan)}"><input id="ej" inputmode="numeric" placeholder="Jumlah (Rp)"><select id="esm"><option value="Non-tunai" ${r.sumber!=='Kas laci'?'selected':''}>Non-tunai (transfer / rekening)</option><option value="Kas laci" ${r.sumber==='Kas laci'?'selected':''}>Tunai dari kas laci</option></select><input id="et" type="date" value="${r.tgl}">
  <input id="ea" placeholder="Alasan perubahan (opsional)"><button class="pri" id="es">Simpan perubahan</button><button id="ex" style="width:100%;margin-top:8px;border-color:var(--ln);color:var(--mu)">Batal</button>`);
  numIn($('ej'));$('ej').value=Number(r.jumlah).toLocaleString('id-ID');$('ex').onclick=closeModal;
- $('es').onclick=async()=>{try{await api('pengeluaranUbah',{id:r.id,kategori:$('ek').value,keterangan:$('ed').value.trim(),jumlah:$('ej').value.replace(/\D/g,''),tanggal:$('et').value,alasan:$('ea').value.trim()});toast('Pengeluaran diperbarui');closeModal();loadKeluar()}catch(e){toast(e.message)}}}
+ $('es').onclick=async()=>{try{await api('pengeluaranUbah',{id:r.id,sumber:$('esm').value,kategori:$('ek').value,keterangan:$('ed').value.trim(),jumlah:$('ej').value.replace(/\D/g,''),tanggal:$('et').value,alasan:$('ea').value.trim()});toast('Pengeluaran diperbarui');closeModal();loadKeluar()}catch(e){toast(e.message)}}}
 
 // ====== NOTA: GAMBAR, CETAK, WA ======
 const HARI=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
