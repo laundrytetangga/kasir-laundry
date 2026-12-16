@@ -304,6 +304,7 @@ function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
   ${d.keluar.map(x=>`<div class="li"><div>${esc(x.kategori)}${x.ket?' - '+esc(x.ket):''}<div class="mu">${esc(x.jam)}</div></div><div class="r"><b>${rp(x.jumlah)}</b><br><a href="#" data-kx="${x.id}" style="color:var(--rd);font-size:13px">hapus</a></div></div>`).join('')}
   <select id="kkc2" style="margin-top:8px"><option value="">Pilih kategori</option>${d.kategori.map(k=>`<option>${esc(k)}</option>`).join('')}</select>
   <div class="row"><input id="kkk" placeholder="Keterangan (opsional)"><input id="kkj" inputmode="numeric" placeholder="Rp" style="max-width:120px"><button id="kkadd" style="margin-bottom:8px">Tambah</button></div>
+  ${d.keluarOwner?`<div class="li"><span>Uang keluar oleh owner</span><b>${rp(d.keluarOwner)}</b></div>`:''}
   <div class="li"><b>Total pengeluaran</b><b>${rp(d.keluarTotal)}</b></div></div>
  <div class="card"><b>4. Hitung uang di laci</b>
   ${d.lain?`<div class="li"><span>+ Pemasukan lain <span class="mu">(diisi owner)</span></span><b>${rp(d.lain)}</b></div>`:''}${d.diambil?`<div class="li"><span>- Diambil owner</span><b>${rp(d.diambil)}</b></div>`:''}
