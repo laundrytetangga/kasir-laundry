@@ -111,7 +111,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='2.1-kassama';
+const VERSI='2.2-barcode';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -210,6 +210,13 @@ function resetForm(){ITEMS=[];EDIT=null;PAY='Belum';drawPay();fillLay();['nama',
  $('save').textContent='Simpan order';$('cancel').classList.add('hide');drawItems()}
 $('cancel').onclick=resetForm;
 function tglLokal(d){return p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear()+' '+p2(d.getHours())+':'+p2(d.getMinutes())}
+// Koneksi lambat BUKAN berarti offline: server sering tetap memproses permintaan pertama. Coba ulang dengan idKlien yang sama
+// (server menolak duplikat dan mengembalikan nota yang sudah ada) sebelum memakai nomor offline, agar nomor di label tidak salah.
+async function simpanOnline(d,idKlien){let err;
+ for(const tm of [15000,25000]){if(!navigator.onLine)break;
+  try{return await api('simpan',Object.assign({},d,{idKlien}),{timeout:tm})}
+  catch(e){if(!isNet(e))throw e;err=e;toast('Koneksi lambat, mencoba lagi...')}}
+ throw err||Object.assign(new Error('offline'),{net:true})}
 function simpanOffline(d,idKlien){
  const now=new Date(),yy=String(now.getFullYear()).slice(2)+p2(now.getMonth()+1)+p2(now.getDate()),key='seq'+yy;
  const q=+(localStorage.getItem(key)||0)+1;try{localStorage.setItem(key,q)}catch(e){}
@@ -227,7 +234,7 @@ $('save').onclick=async()=>{
   if(EDIT)j=await api('ralat',Object.assign(d,{noNota:EDIT,alasan}));
   else{const idKlien=uuid();
    if(!navigator.onLine)j=simpanOffline(d,idKlien);
-   else{try{j=await api('simpan',Object.assign({},d,{idKlien}),{timeout:12000})}catch(e){if(isNet(e))j=simpanOffline(d,idKlien);else throw e}}}
+   else{try{j=await simpanOnline(d,idKlien)}catch(e){if(isNet(e))j=simpanOffline(d,idKlien);else throw e}}}
   j.keterangan=d.keterangan;resetForm();showNota(j,true)}
  catch(e){toast(isNet(e)?'Ralat butuh internet. Coba lagi saat tersambung.':e.message)}finally{$('save').disabled=false}};
 
@@ -241,7 +248,7 @@ async function scMuat(){try{SCH=(await api('riwayatScan',{})).data;if(SCDAY&&SCD
 function scSum(){const h=SCH;$('scs').innerHTML=h?`<b>Hari ini, ${tglFmt(h.tanggal)}</b><div class="li"><span>Cucian diserahkan</span><b>${h.n}</b></div><div class="li"><span>Diterima saat serah terima</span><b>${rp(h.bayarTotal)} <span class="mu">(${h.bayarN} nota)</span></b></div><div class="mu" style="margin:4px 0">Cash atau QRIS dirinci saat tutup kas.</div>${h.list.slice(0,15).map(x=>`<div class="li"><div>${esc(x.jam)} <b>${esc(shortNo(x))}</b> ${esc(x.nama)}</div><div class="r">${x.baru?'<b>'+rp(x.total)+'</b>':'<span class="mu">sudah lunas</span>'}</div></div>`).join('')}`:'<div class="mu">Memuat riwayat hari ini...</div>'}
 $('scm').onclick=()=>{SCM=!SCM;$('sc').inputMode=SCM?'text':'none';$('scm').classList.toggle('on',SCM);$('scm').textContent=SCM?'Mode scanner':'Ketik manual';$('sc').blur();scFocus()};
 $('sc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();scCari($('sc').value)}};
-$('sc').oninput=()=>{clearTimeout(SCT);const v=$('sc').value.trim().toUpperCase();if(normKode(v)&&v.length>=9)SCT=setTimeout(()=>scCari(v),300)};
+$('sc').oninput=()=>{clearTimeout(SCT);const v=$('sc').value.trim().toUpperCase();if(normKode(v)&&v.length>=9)SCT=setTimeout(()=>scCari(v),400)};
 function scGalat(m,k){SCO=null;$('scr').innerHTML=`<div class="card" style="border:2px solid var(--rd)"><b class="r2" style="font-size:17px">${esc(m)}</b><div class="mu">Kode: ${esc(k)}</div></div>`;navigator.vibrate&&navigator.vibrate([100,60,100])}
 async function scCari(k){k=String(k).trim().toUpperCase();if(!k)return;$('sc').value='';$('sclast').textContent='Terbaca: '+k+' ('+new Date().toLocaleTimeString('id-ID')+')';
  const full=normKode(k);if(full){await scAksi(full);return}       // hasil scan barcode: langsung diproses
@@ -347,7 +354,7 @@ $('kkbox').onclick=async e=>{
 function statusKasHtml(a){if(!a||!a.status)return'';
  const M={'Menunggu owner':['#e69f00','Menunggu diperiksa owner'+(a.revisi?' (revisi ke-'+a.revisi+')':'')],'Perlu perbaikan':['#c0392b','Dikembalikan owner. Perbaiki lalu kirim ulang.'],'Disetujui':['#1d7a6c','Disetujui owner'+(a.diperiksa?' ('+esc(a.diperiksa)+')':'')]}[a.status];
  if(!M)return'';
- return `<div class="card" style="border-left:5px solid ${M[0]}"><b>${M[1]}</b>${a.status==='Perlu perbaikan'&&a.catatanOwner?`<div style="margin-top:4px"><b>Catatan owner:</b> ${esc(a.catatanOwner)}</div>`:''}${a.qrisValid?`<div class="mu" style="margin-top:2px">QRIS: ${esc(a.qrisValid)}</div>`:''}</div>`}
+ return `<div class="card" style="border-left:5px solid ${M[0]}"><b>${M[1]}</b>${a.status==='Perlu perbaikan'&&a.catatanOwner?`<div style="margin-top:4px"><b>Catatan owner:</b> ${esc(a.catatanOwner)}</div>`:''}${a.qrisValid?`<div class="mu" style="margin-top:2px">QRIS: ${esc(a.qrisValid)}</div>`:''}${a.ubahSetelah&&a.ubahSetelah.length?`<div style="margin-top:6px;color:#b7791f"><b>Ada nota diubah setelah laporan dikirim:</b> ${esc(a.ubahSetelah.join(', '))}<div class="mu">Tekan "Perbarui penutupan kas" agar laporan sesuai data terbaru.</div></div>`:''}</div>`}
 function laporanKasirHtml(d){const r=d.ada,kl=(d.keluarList||[]).map(x=>`<div class="mu">- ${esc(x.kategori)}${x.ket?' '+esc(x.ket):''}: ${rp(x.jumlah)} (${esc(x.oleh)})</div>`).join('');
  if(!r)return `<div class="card"><b>Penutupan kas hari ini</b><div class="mu" style="margin-top:4px">Belum ada yang menutup kas.</div>${kl}</div>`;
  return `<div class="card"><b>Penutupan kas hari ini</b> <span class="mu">disimpan oleh ${esc(r.oleh)}</span>
@@ -413,7 +420,7 @@ async function sinkron(manual){
     if(j.noNota!==it.noNota)ubah.push(it.noNota+' menjadi '+j.noNota);else if(j.selisihTotal)ubah.push(it.noNota+' totalnya berbeda dari server');
    }catch(e){if(isNet(e))break;it.gagal=e.message;gagal++}}}
  finally{SYNCING=false;saveAnt();updOff()}
- if(ok)toast(ok+' order offline tersinkron'+(ubah.length?'. PERHATIAN: '+ubah.join('; ')+'. Samakan label fisiknya.':''));
+ if(ok)toast(ok+' order offline tersinkron'+(ubah.length?'. PERHATIAN: '+ubah.join('; ')+'. Label lama tetap bisa discan, tetapi sebaiknya dicetak ulang.':''));
  else if(gagal)toast(gagal+' order gagal disinkronkan. Buka tab Nota untuk melihat alasannya.');
  if(ok&&TAB==='nota')loadList()}
 window.addEventListener('online',()=>{updOff();sinkron()});window.addEventListener('offline',updOff);
@@ -682,6 +689,17 @@ function escposNota(n){
 // Label cucian: teks pendek (sekitar 12 baris) untuk ditempel pada cucian
 // Barcode Code 128 bawaan printer (ESC/POS): tinggi 64, lebar modul 2, angka di bawah barcode
 const C128=["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
+// Code 128: angka genap -> subset C (dua angka per simbol, jauh lebih ringkas sehingga garis bisa dibuat 2x lebih tebal); selain itu subset B
+function code128(t){t=String(t);const v=[];
+ if(/^\d+$/.test(t)&&t.length%2===0){v.push(105);for(let i=0;i<t.length;i+=2)v.push(+t.slice(i,i+2))}
+ else{v.push(104);for(const ch of t){const c=ch.charCodeAt(0);if(c<32||c>126)continue;v.push(c-32)}}
+ let sum=v[0];for(let i=1;i<v.length;i++)sum+=i*v[i];v.push(sum%103);v.push(106);return v.map(x=>C128[x]).join('')}
+// Blok barcode untuk label: garis tebal (4 titik), tinggi 96 titik (12 mm), margin putih kiri-kanan, angka di bawahnya
+function barcodeCanvas2(kb){const W=384,w=code128(kb),mods=[...w].reduce((a,c)=>a+ +c,0),mod=Math.max(2,Math.min(4,Math.floor((W-24)/mods))),BH=96,H=BH+40,c=document.createElement('canvas');c.width=W;c.height=H;
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';let px=Math.floor((W-mods*mod)/2),bar=true;
+ for(const ch of w){const d=+ch*mod;if(bar)x.fillRect(px,10,d,BH);px+=d;bar=!bar}
+ x.font='700 24px "Courier New",Courier,monospace';x.textAlign='center';x.textBaseline='top';x.fillText(kb,W/2,10+BH+8);return c}
+const barcodeBlock=kb=>rasterBlock(barcodeCanvas2(kb));
 function code128B(t){const v=[104];for(const ch of String(t)){const c=ch.charCodeAt(0);if(c<32||c>126)continue;v.push(c-32)}
  let sum=104;for(let i=1;i<v.length;i++)sum+=i*v[i];v.push(sum%103);v.push(106);return v.map(x=>C128[x]).join('')}
 function barcodeCanvas(text,mod,h,W){const w=code128B(text),n=[...w].reduce((a,c)=>a+ +c,0)*mod,c=document.createElement('canvas');c.width=W;c.height=h;
@@ -691,8 +709,11 @@ let BM=localStorage.getItem('bm')||'bawaan';
 function barcodeCmd(t){t=String(t).replace(/[^\x20-\x7e]/g,'');const d=[0x7b,0x42];for(let i=0;i<t.length;i++)d.push(t.charCodeAt(i));
  return [0x1d,0x68,64,0x1d,0x77,2,0x1d,0x48,2,0x1d,0x66,0,0x1d,0x6b,73,d.length].concat(d)}
 // Isi barcode: angka saja (tanpa LD dan tanda hubung) agar aman dibaca scanner mode keyboard
-function kodeBarcode(no){return String(no).replace(/^LD/,'').replace('-','')}
-function normKode(k){const m=/^(?:LD)?(\d{6})-?(X?\d{1,4})$/.exec(String(k).trim().toUpperCase());return m?'LD'+m[1]+'-'+m[2]:''}
+// Isi barcode: angka saja agar aman dibaca scanner mode keyboard. 10 angka diawali 0 (agar genap untuk Code 128C).
+// Nomor offline LD261219-X01 ditulis sebagai angka 261219901 (urutan 9NN = X NN) supaya tetap angka.
+function kodeBarcode(no){const t=String(no).replace(/^LD/,'').replace('-','');let m=/^(\d{6})X(\d{2})$/.exec(t);if(m)return '0'+m[1]+'9'+m[2];return /^\d{9}$/.test(t)?'0'+t:t}
+function normKode(k){let t=String(k).trim().toUpperCase();if(/^0\d{9}$/.test(t))t=t.slice(1);
+ const m=/^(?:LD)?([1-9]\d{5})-?(X\d{2,3}|\d{3})$/.exec(t);if(!m)return '';let q=m[2];if(/^9\d{2}$/.test(q))q='X'+('0'+(parseInt(q,10)-900)).slice(-2);return 'LD'+m[1]+'-'+q}
 function bigBlock(t,h){const W=384,c=document.createElement('canvas');c.width=W;c.height=h+10;
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);x.fillStyle='#000';x.strokeStyle='#000';x.lineJoin='round';x.lineWidth=2.5;x.textAlign='center';x.textBaseline='middle';
  let z=h;do{x.font='700 '+z+'px Roboto,Arial,sans-serif';z-=2}while(x.measureText(t).width>W-24&&z>24);
@@ -708,14 +729,14 @@ function labelBytes(n){
  add([0x1b,0x40]);AL(1);ln(E);
  B(1);ln('KODE PESANAN');add(bigBlock(shortNo(n),84));B(0);ln(n.noNota);B(1);
  SZ(0x11);wr(n.nama,16).slice(0,2).forEach(t=>ln(t));SZ(0);B(0);
- ln(D);AL(0);
+ ln(D);add(barcodeBlock(kodeBarcode(n.noNota)));ln(D);AL(0);
  const it=n.items.map(i=>i.layanan+' '+num(i.qty)+' '+(i.satuan||''));
  it.slice(0,4).forEach(t=>ln(t.slice(0,32)));if(it.length>4)ln('+'+(it.length-4)+' item lainnya');
  if(n.keterangan)ln(('Ket: '+n.keterangan).slice(0,32));
  AL(1);ln(D);B(1);ln('ESTIMASI SELESAI');SZ(0x11);ln(e.hari+' '+e.tgl);ln('jam '+e.jam);SZ(0);ln(D);
  SZ(0x11);ln('Rp'+f(n.total));SZ(0);
  RV(1);SZ(0x11);ln(' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ');SZ(0);RV(0);B(0);
- ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);const kb=kodeBarcode(n.noNota);if(BM==='gambar'){add(rasterBlock(barcodeCanvas(kb,2,64,384)));ln(kb)}else add(barcodeCmd(kb));ln(E);
+ ln('Masuk '+(n.tanggal||'').slice(0,16));AL(1);ln(E);
  add([0x1b,0x64,3]);return o}
 // [/label]
 // Pratinjau label di layar (tanpa printer)
@@ -732,6 +753,8 @@ function renderLabel(n){
   C(n.noNota,14,18,0);
   wrapN(n.nama,16).slice(0,2).forEach(t=>C(t,28,32,1));
   line(false);
+  {const bc=barcodeCanvas2(kodeBarcode(n.noNota));x.drawImage(bc,0,y,W,bc.height);y+=bc.height+2}
+  line(false);
   const it=n.items.map(i=>i.layanan+' '+num(i.qty)+' '+(i.satuan||''));
   it.slice(0,4).forEach(t=>Lf(t,14,17));if(it.length>4)Lf('+'+(it.length-4)+' item lainnya',14,17);
   if(n.keterangan)Lf('Ket: '+n.keterangan,14,17);
@@ -740,7 +763,6 @@ function renderLabel(n){
   const bt=' '+(n.bayar==='Lunas'?'LUNAS '+(n.metode||'Cash').toUpperCase():'BELUM LUNAS')+' ';x.font='700 28px '+MONO;const bw=x.measureText(bt).width;
   x.fillRect(W/2-bw/2,y,bw,32);x.fillStyle='#fff';x.textAlign='center';x.fillText(bt,W/2,y+2);x.fillStyle='#000';y+=38;
   C('Masuk '+(n.tanggal||'').slice(0,16),14,20,0);
-  x.drawImage(barcodeCanvas(kodeBarcode(n.noNota),2,64,W),0,y,W,64);y+=68;C(kodeBarcode(n.noNota),14,20,0);
   line(true);return y+6};
  const tmp=document.createElement('canvas');tmp.width=W*s;tmp.height=3000*s;const H=Math.ceil(run(tmp));
  const cv=document.createElement('canvas');cv.width=W*s;cv.height=H*s;run(cv);return cv}
@@ -784,7 +806,7 @@ $('pr').onclick=async()=>{const ds=await bleDaftar(),sv=localStorage.getItem('bd
  $('pl').onclick=async()=>{try{for(const d of await bleDaftar())if(d.forget)await d.forget()}catch(e){}localStorage.removeItem('bd');BLE=null;LASTDEV=null;$('psv').textContent='belum ada';toast('Printer dilupakan')};
  $('pwr').onclick=e=>{const w=e.target.dataset.w;if(w===undefined)return;WAKE=w==='1';localStorage.setItem('wl',w);tog('#pwr','w',w);if(WAKE)wakeOn();else if(WL){WL.release();WL=null}};
  $('pc').onclick=closeModal;
- $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(BM==='gambar'?rasterBlock(barcodeCanvas('261126001',2,64,384)):barcodeCmd('261126001'),[10,10,10]));
+ $('pb').onclick=()=>kirimCetak([0x1b,0x40,0x1b,0x61,1].concat(BM==='gambar'?rasterBlock(barcodeCanvas2('0261126001')):rasterBlock(barcodeCanvas2('0261126001')),[10,10,10]));
  $('pt').onclick=()=>{const t=new TextEncoder().encode('Laundry Tetangga\nTES PRINTER BERHASIL\n--------------------\n\n\n');kirimCetak([0x1b,0x40,0x1b,0x61,0x01].concat(Array.from(t)))}};
 function waNum(w){let d=String(w||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d}
 async function kirimWA(n){
