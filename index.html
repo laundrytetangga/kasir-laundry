@@ -111,7 +111,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='2.2-barcode';
+const VERSI='2.3-titipan';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -301,13 +301,13 @@ function kkHitung(d,q,awal){const bl=d.belumDirinci,tB=bl.reduce((t,x)=>t+x.tota
  const qris=d.qrisEks.total+qB,cash=d.cashEks.total+tB-qB;return{tot:qris+cash,qris,cash,seh:awal+cash+(d.lain||0)-d.keluarTotal-(d.diambil||0)}}
 function kkSimpanIsian(){KKV={a:$('kka')?$('kka').value:'',f:$('kkf')?$('kkf').value:'',r:$('kkr')?$('kkr').value:''}}
 async function loadKK(keep){if(keep)kkSimpanIsian();else{KKQ={};KKV={}}try{KK=(await api('kkHari',{})).data;
- if(!keep&&KK.revisiMode)KK.belumDirinci.forEach(x=>{if(x.metode==='QRIS')KKQ[x.noNota]=true});drawKK()}catch(e){toast(e.message)}}
+ if(!keep)KK.belumDirinci.forEach(x=>{if(x.metode==='QRIS'||(x.titipan&&!x.metode))KKQ[x.noNota]=true});drawKK()}catch(e){toast(e.message)}}
 function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
  const kunci=!!(a&&a.status==='Disetujui');
  $('kkbox').innerHTML=`<div class="mu" style="margin-bottom:8px">${tglFmt(d.tanggal)}${d.dari<d.tanggal?' - mencakup transaksi sejak '+tglFmt(d.dari):''}</div>${statusKasHtml(a)}
  <div class="card"><b>1. Saldo awal</b>${d.adaPrev?`<div class="li"><span>Dari penutupan ${tglFmt(d.prevTgl)}</span><b>${rp(d.saldoAwal)}</b></div>`:'<div class="mu" style="margin:4px 0 8px">Belum ada penutupan sebelumnya. Isi uang tunai yang ada di laci sebelum mulai.</div><input id="kka" inputmode="numeric" placeholder="Saldo awal (Rp)">'}</div>
  <div class="card"><b>2. Pembayaran diterima</b>
-  ${bl.length?`<div class="mu" style="margin:4px 0 8px">${d.revisiMode?'Periksa lagi cara bayar tiap nota. Ubah yang salah, QRIS atau Cash.':'Tandai yang dibayar lewat <b>QRIS</b>. Sisanya dihitung Cash.'}</div>${bl.map(x=>`<div class="li"><div><b>${esc(shortNo(x))}</b> ${esc(x.nama)}<div class="mu">${rp(x.total)}</div></div><div class="row" style="flex:0 0 auto;gap:6px"><button data-kq="${x.noNota}:Cash" class="${KKQ[x.noNota]?'':'on'}" style="padding:6px 12px">Cash</button><button data-kq="${x.noNota}:QRIS" class="${KKQ[x.noNota]?'on':''}" style="padding:6px 12px">QRIS</button></div></div>`).join('')}`:''}
+  ${bl.length?`<div class="mu" style="margin:4px 0 8px">${d.revisiMode?'Periksa lagi cara bayar tiap nota. Ubah yang salah, QRIS atau Cash.':'Tandai yang dibayar lewat <b>QRIS</b>. Sisanya dihitung Cash.'}</div>${bl.map(x=>`<div class="li"><div><b>${esc(shortNo(x))}</b> ${esc(x.nama)}<div class="mu">${rp(x.total)}</div>${x.titipan&&!x.metode?'<div class="mu" style="color:#b7791f">💳 Cocok dengan titipan QRIS: kemungkinan sudah dibayar sebelum diambil</div>':''}</div><div class="row" style="flex:0 0 auto;gap:6px"><button data-kq="${x.noNota}:Cash" class="${KKQ[x.noNota]?'':'on'}" style="padding:6px 12px">Cash</button><button data-kq="${x.noNota}:QRIS" class="${KKQ[x.noNota]?'on':''}" style="padding:6px 12px">QRIS</button></div></div>`).join('')}`:''}
   <div class="li"><span>Total pembayaran</span><b id="kkt"></b></div><div class="li"><span>- Dibayar QRIS</span><b id="kkq"></b></div><div class="li"><b>Cash masuk</b><b id="kkc"></b></div></div>
  <div class="card"><b>3. Pengeluaran dari kas laci</b><div class="mu" style="margin:4px 0 8px">Biaya tunai dari laci. Otomatis tercatat di laporan pengeluaran owner dengan kategori yang sama.</div>
   ${d.keluar.map(x=>`<div class="li"><div>${esc(x.kategori)}${x.ket?' - '+esc(x.ket):''}<div class="mu">${esc(x.jam)}</div></div><div class="r"><b>${rp(x.jumlah)}</b><br><a href="#" data-kx="${x.id}" style="color:var(--rd);font-size:13px">hapus</a></div></div>`).join('')}
