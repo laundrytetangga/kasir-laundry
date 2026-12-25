@@ -111,7 +111,7 @@ nav button{font-size:13px}
 
 <script>
 // ====== PENGATURAN ======
-const VERSI='2.3-titipan';
+const VERSI='2.4-cashout';
 const CFG={
  api:'https://script.google.com/macros/s/AKfycbwXG7HX7EUGX1fY13ixfxJi-E0yiyT-WcefVpwn_h6TIIMJbu-5QYg_C2uAMUyGyKEb/exec',
  alamat:'Gang Ratna, Jl. Sedap Malam',wa:'WA 0859-6265-4475',tagline:'Gratis antar jemput - Sesama tetangga',
@@ -297,9 +297,9 @@ async function wakeOn(){try{if(WAKE&&USER&&USER.role==='kasir'&&'wakeLock' in na
 // ===== Kas laci (dihitung kasir setiap hari) =====
 let KK=null,KKQ={},KKV={};
 const gkk=id=>{const e=$(id);return e?(+e.value.replace(/\D/g,'')||0):0};
-function kkHitung(d,q,awal){const bl=d.belumDirinci,tB=bl.reduce((t,x)=>t+x.total,0),qB=bl.filter(x=>q[x.noNota]).reduce((t,x)=>t+x.total,0);
- const qris=d.qrisEks.total+qB,cash=d.cashEks.total+tB-qB;return{tot:qris+cash,qris,cash,seh:awal+cash+(d.lain||0)-d.keluarTotal-(d.diambil||0)}}
-function kkSimpanIsian(){KKV={a:$('kka')?$('kka').value:'',f:$('kkf')?$('kkf').value:'',r:$('kkr')?$('kkr').value:''}}
+function kkHitung(d,q,awal,co){const bl=d.belumDirinci,tB=bl.reduce((t,x)=>t+x.total,0),qB=bl.filter(x=>q[x.noNota]).reduce((t,x)=>t+x.total,0);
+ const qris=d.qrisEks.total+qB,cash=d.cashEks.total+tB-qB;return{tot:qris+cash,qris,cash,seh:awal+cash+(d.lain||0)-d.keluarTotal-(co==null?(d.diambil||0):co)}}
+function kkSimpanIsian(){KKV={a:$('kka')?$('kka').value:'',f:$('kkf')?$('kkf').value:'',r:$('kkr')?$('kkr').value:'',c:$('kco')?$('kco').value:undefined}}
 async function loadKK(keep){if(keep)kkSimpanIsian();else{KKQ={};KKV={}}try{KK=(await api('kkHari',{})).data;
  if(!keep)KK.belumDirinci.forEach(x=>{if(x.metode==='QRIS'||(x.titipan&&!x.metode))KKQ[x.noNota]=true});drawKK()}catch(e){toast(e.message)}}
 function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
@@ -316,7 +316,9 @@ function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
   ${d.keluarOwner?`<div class="li"><span>Uang keluar oleh owner</span><b>${rp(d.keluarOwner)}</b></div>`:''}
   <div class="li"><b>Total pengeluaran</b><b>${rp(d.keluarTotal)}</b></div></div>
  <div class="card"><b>4. Hitung uang di laci</b>
-  ${d.lain?`<div class="li"><span>+ Pemasukan lain <span class="mu">(diisi owner)</span></span><b>${rp(d.lain)}</b></div>`:''}${d.diambil?`<div class="li"><span>- Diambil owner</span><b>${rp(d.diambil)}</b></div>`:''}
+  ${d.lain?`<div class="li"><span>+ Pemasukan lain <span class="mu">(diisi owner)</span></span><b>${rp(d.lain)}</b></div>`:''}
+  <div class="li"><span>- Cash out owner <span class="mu">(owner ambil uang tunai dari laci)</span></span><input id="kco" inputmode="numeric" placeholder="0" style="max-width:120px;text-align:right" ${kunci?'disabled':''}></div>
+  <div class="mu" style="margin:-4px 0 6px">Bukan pengeluaran. Isi hanya jika owner mengambil uang dari laci sejak penutupan terakhir; kosongkan jika tidak ada. Owner memeriksanya di Telegram.</div>
   <div class="li"><span>Kas seharusnya <span class="mu">(awal + cash - pengeluaran)</span></span><b id="kks"></b></div>
   <input id="kkf" inputmode="numeric" placeholder="Uang di laci saat ini (hasil hitung)" style="margin-top:8px">
   <div class="tot"><span>Selisih</span><span id="kksl">-</span></div>
@@ -324,13 +326,14 @@ function drawKK(){const d=KK,a=d.ada,bl=d.belumDirinci;
   ${kunci?'<div class="mu" style="margin-top:8px">Sudah disetujui owner, jadi tidak bisa diubah lagi. Hubungi owner jika ada yang perlu dikoreksi.</div>':`<button class="pri" id="kksimpan">${!a?'Simpan dan kirim ke owner':a.status==='Perlu perbaikan'?'Kirim ulang ke owner':'Perbarui penutupan kas'}</button>
   <div class="mu" style="margin-top:6px">Laporan dikirim ke owner untuk diperiksa. Uang di laci yang Anda isi menjadi saldo awal besok.</div>`}</div>
  <div class="card"><b>Riwayat penutupan</b>${d.riwayat.length?d.riwayat.map(r=>`<div class="li"><div>${tglFmt(r.tgl)}<div class="mu">Saldo akhir ${rp(r.fisik)}${r.alasan?' - '+esc(r.alasan):''}</div></div><b class="${r.selisih===0?'g':'r2'}">${r.selisih===0?'Pas':(r.selisih>0?'Lebih ':'Kurang ')+rp(Math.abs(r.selisih))}</b></div>`).join(''):'<p class="mu">Belum ada penutupan.</p>'}</div>`;
- ['kka','kkf','kkj'].forEach(i=>{if($(i))numIn($(i))});
+ ['kka','kkf','kkj','kco'].forEach(i=>{if($(i))numIn($(i))});
+ if($('kco')){if(KKV.c!==undefined&&KKV.c!=='')$('kco').value=KKV.c;else if(d.diambil)$('kco').value=fn(d.diambil)}
  if(KKV.a!==undefined&&$('kka'))$('kka').value=KKV.a;
  if(a&&!d.adaPrev&&$('kka')&&$('kka').value==='')$('kka').value=fn(a.saldoAwal);
  if(KKV.f)$('kkf').value=KKV.f;else if(a)$('kkf').value=fn(a.fisik);
  if(KKV.r)$('kkr').value=KKV.r;else if(a&&a.alasan)$('kkr').value=a.alasan;
  updKK()}
-function updKK(){if(!KK||!$('kkt'))return;const d=KK,awal=d.adaPrev?d.saldoAwal:gkk('kka'),r=kkHitung(d,KKQ,awal);
+function updKK(){if(!KK||!$('kkt'))return;const d=KK,awal=d.adaPrev?d.saldoAwal:gkk('kka'),r=kkHitung(d,KKQ,awal,$('kco')?gkk('kco'):null);
  $('kkt').textContent=rp(r.tot);$('kkq').textContent=rp(r.qris);$('kkc').textContent=rp(r.cash);$('kks').textContent=rp(r.seh);
  const f=$('kkf').value!=='',sl=gkk('kkf')-r.seh;
  $('kksl').textContent=!f?'-':sl===0?'Pas':(sl>0?'Lebih ':'Kurang ')+rp(Math.abs(sl));$('kksl').style.color=!f?'':sl===0?'var(--g)':sl>0?'#b7791f':'var(--rd)';
@@ -346,10 +349,10 @@ $('kkbox').onclick=async e=>{
  if(e.target.id==='kksimpan'){const d=KK;
   if($('kkf').value==='')return toast('Isi uang di laci saat ini');
   if(!d.adaPrev&&$('kka').value==='')return toast('Isi saldo awal');
-  const awal=d.adaPrev?d.saldoAwal:gkk('kka'),r=kkHitung(d,KKQ,awal),sl=gkk('kkf')-r.seh,al=$('kkr').value.trim();
+  const awal=d.adaPrev?d.saldoAwal:gkk('kka'),r=kkHitung(d,KKQ,awal,$('kco')?gkk('kco'):null),sl=gkk('kkf')-r.seh,al=$('kkr').value.trim();
   if(sl!==0&&!al)return toast('Isi alasan selisih kas');
   if(!confirm('Simpan penutupan kas? Uang di laci '+rp(gkk('kkf'))+' menjadi saldo awal besok.'))return;
-  try{const j=await api('kkTutup',{saldoAwal:$('kka')?$('kka').value.replace(/\D/g,''):'',kasFisik:gkk('kkf'),alasan:al,qrisPilih:Object.keys(KKQ),pilihLengkap:!!d.revisiMode});
+  try{const j=await api('kkTutup',{saldoAwal:$('kka')?$('kka').value.replace(/\D/g,''):'',kasFisik:gkk('kkf'),cashOut:gkk('kco'),alasan:al,qrisPilih:Object.keys(KKQ),pilihLengkap:!!d.revisiMode});
    toast(j.data.selisih===0?'Terkirim ke owner. Kas pas.':'Terkirim ke owner dengan selisih.');KKV={};loadKK(true)}catch(err){toast(err.message)}}};
 function statusKasHtml(a){if(!a||!a.status)return'';
  const M={'Menunggu owner':['#e69f00','Menunggu diperiksa owner'+(a.revisi?' (revisi ke-'+a.revisi+')':'')],'Perlu perbaikan':['#c0392b','Dikembalikan owner. Perbaiki lalu kirim ulang.'],'Disetujui':['#1d7a6c','Disetujui owner'+(a.diperiksa?' ('+esc(a.diperiksa)+')':'')]}[a.status];
@@ -539,7 +542,7 @@ function drawKas(){const d=KS,a=d.ada,AK={'HAPUS':'Nota dihapus','RALAT':'Nota d
   <div class="li"><span>+ Cash masuk <span class="mu" id="kcn"></span></span><b id="kcm">${rp(d.cashMasuk)}</b></div>
   <div class="li"><span>+ Pemasukan lain (tunai)</span>${inp('kpl','Rp')}</div>
   <div class="li"><span>- Pengeluaran tunai (kas laci)</span><b>${rp(d.pengeluaran)}</b></div>
-  <div class="li"><span>- Diambil / disetor owner</span>${inp('kd2','Rp')}</div>
+  <div class="li"><span>- Cash out owner <span class="mu">(diisi kasir, boleh dikoreksi)</span></span>${inp('kd2','Rp')}</div>
   <div class="li"><b>Kas seharusnya</b><b id="ks">Rp0</b></div></div>
  <div class="card"><b>Hitung uang tunai di laci</b><input id="kf" inputmode="numeric" placeholder="Uang tunai di laci (Rp)" style="margin-top:8px"><div class="tot"><span>Selisih kas</span><span id="ksl">-</span></div></div>
  <div class="card"><b>QRIS</b><div class="li"><span>Menurut sistem <span class="mu" id="kqn"></span></span><b id="kqm">${rp(d.qrisSistem)}</b></div>
